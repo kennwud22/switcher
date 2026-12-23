@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Siaran langsung</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:#000;color:#eceff1;font:16px/1.45 system-ui,sans-serif;overflow:hidden}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+#msg{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;gap:6px;pointer-events:none}
+#msg b{font-size:20px}
+#msg span{color:#a8b0b8}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+ padding:14px max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+ background:linear-gradient(transparent,#000c);transition:opacity .25s}
+.idle #bar{opacity:0;pointer-events:none}
+.idle{cursor:none}
+button{font:inherit;color:#eceff1;background:#2b3036;border:1px solid #48505a;border-radius:8px;padding:9px 14px;min-height:44px;cursor:pointer}
+button:hover{background:#39404a}
+button.main{background:#f2b134;border-color:#f2b134;color:#1a1300;font-weight:600}
+:focus-visible{outline:3px solid #f2b134;outline-offset:2px}
+input[type=range]{width:120px;accent-color:#f2b134}
+#stat{margin-left:auto;color:#c3cad1;font-size:14px}
+form{position:fixed;inset:0;display:grid;place-content:center;gap:12px;background:#15171a;padding:24px;justify-items:stretch}
+form input{font:600 26px/1 ui-monospace,monospace;letter-spacing:.25em;text-align:center;width:240px;padding:14px;border-radius:8px;border:1px solid #48505a;background:#0d0e10;color:#fff}
+form p{margin:0;max-width:240px}
+#err{color:#ff8a80;min-height:1.45em}
+</style></head><body>
+<canvas id="view" aria-label="Tayangan siaran"></canvas>
+<div id="msg" role="status"><b>Menyambung…</b><span></span></div>
+<div id="bar">
+ <button id="snd" class="main">Nyalakan suara</button>
+ <input id="vol" type="range" min="0" max="100" value="100" aria-label="Volume" hidden>
+ <button id="fs">Layar penuh</button>
+ <span id="stat"></span>
+</div>
+<form id="gate" hidden>
+ <label for="pin">Siaran ini memakai PIN</label>
+ <input id="pin" inputmode="numeric" maxlength="6" autocomplete="off">
+ <p id="err" role="alert"></p>
+ <button class="main">Tonton</button>
+</form>
+<script src="/player.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const player = new Player($('view'));
+let pin = '', speaker = null, online = false, state = null, tried = false;
+
+function message() {
+  const [b, s] = $('msg').children;
+  const showing = state && state.slots.some(i => i >= 0);
+  $('msg').hidden = online && showing;
+  b.textContent = online ? 'Belum ada tayangan' : 'Menyambung…';
+  s.textContent = online ? 'Tampilan muncul otomatis saat operator memilih sumber.' : 'Pastikan perangkat ini satu WiFi dengan server.';
+  $('stat').textContent = online ? '' : 'Terputus, menyambung ulang…';
+}
+const link = new Link('viewer', () => pin, {
+  ready() { online = true; $('gate').hidden = true; if (speaker) link.send('audio 1'); message(); },
+  json(s) { state = s; player.setState(s); message(); },
+  binary(b) { new Uint8Array(b, 0, 1)[0] === 1 ? player.push(b) : speaker && speaker.push(b); },
+  denied(why) {
+    online = false;
+    $('gate').hidden = false;
+    $('err').textContent = why === 'lock' ? 'Terlalu banyak percobaan. Coba lagi dalam 1 menit.' : tried ? 'PIN salah. Lihat PIN di HP server.' : '';
+    $('pin').focus();
+  },
+  lost() { online = false; message(); }
+});
+$('gate').onsubmit = e => { e.preventDefault(); pin = $('pin').value.trim(); tried = true; if (pin) link.open(); };
+$('snd').onclick = async () => {
+  if (speaker) { link.send('audio 0'); speaker.ac.close(); speaker = null; }
+  else { speaker = new Speaker(); speaker.volume($('vol').value / 100); await speaker.resume(); link.send('audio 1'); }
+  $('snd').textContent = speaker ? 'Matikan suara' : 'Nyalakan suara';
+  $('snd').className = speaker ? '' : 'main';
+  $('vol').hidden = !speaker;
+};
+$('vol').oninput = () => speaker && speaker.volume($('vol').value / 100);
+if (!document.documentElement.requestFullscreen) $('fs').hidden = true;
+$('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+document.onfullscreenchange = () => { $('fs').textContent = document.fullscreenElement ? 'Keluar layar penuh' : 'Layar penuh'; };
+let t;
+const wake = () => { document.body.classList.remove('idle'); clearTimeout(t); t = setTimeout(() => { if (!$('bar').contains(document.activeElement) || !document.activeElement.matches(':focus-visible')) document.body.classList.add('idle'); }, 3500); };
+for (const ev of ['pointermove', 'pointerdown', 'keydown']) addEventListener(ev, wake);
+wake(); message();
+</script></body></html>
