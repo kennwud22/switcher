@@ -170,18 +170,20 @@ final class CameraCapture {
 
     private H264Encoder newEncoder(int w, int h) throws IOException {
         H264Encoder.Packer packer = new H264Encoder.Packer();
-        return new H264Encoder(w, h, sink.quality().fps, sink.quality().bitrate, false, handler, new H264Encoder.Out() {
+        H264Encoder[] self = new H264Encoder[1];
+        self[0] = new H264Encoder(w, h, sink.quality().fps, sink.quality().bitrate, false, handler, new H264Encoder.Out() {
             @Override public void format(MediaFormat f) { }
             @Override public void frame(ByteBuffer d, MediaCodec.BufferInfo info) {
                 byte[] f = packer.pack(d, info, rotation());
-                if (f == null || !running || sink.stream(f)) return;
+                if (f == null || !running || encoder != self[0] || sink.stream(f)) return;
                 long now = System.currentTimeMillis();
-                if (now - keyAskedAt < 1000 || encoder == null) return;
+                if (now - keyAskedAt < 1000) return;
                 keyAskedAt = now;
                 encoder.requestKeyframe();
             }
             @Override public void failed(Exception e) { noH264 = true; }
         });
+        return self[0];
     }
 
     private void toNv21(Image img, int w, int h) {

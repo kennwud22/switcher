@@ -254,6 +254,8 @@ public final class MainActivity extends Activity {
         root.addView(err);
         LinearLayout bar = new LinearLayout(this);
         bar.setPadding(dp(8), dp(8), dp(8), dp(8));
+        bar.setBaselineAligned(false);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
         Button share = button("Bagikan dari HP ini", true), stop = button("Hentikan", false);
         LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         a.rightMargin = dp(8);

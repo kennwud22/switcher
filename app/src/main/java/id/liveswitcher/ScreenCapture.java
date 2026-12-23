@@ -35,7 +35,9 @@ final class ScreenCapture implements DisplayManager.DisplayListener {
     private Bitmap bitmap;
     private int w, h, dpi;
     private volatile boolean running = true;
-    private H264Encoder encoder;
+    private volatile H264Encoder encoder;
+    /** Kapan mulai menunggu gambar pertama setelah permukaan diganti; 0 = sudah datang. */
+    private volatile long waitingSince;
     private volatile boolean noH264;
     private Quality quality;
     private long keyAskedAt;
@@ -60,9 +62,16 @@ final class ScreenCapture implements DisplayManager.DisplayListener {
     private boolean measure() {
         int align = wantH264() ? ~15 : ~1; // encoder perangkat keras lazimnya minta kelipatan 16
         DisplayMetrics m = new DisplayMetrics();
-        dm.getDisplay(Display.DEFAULT_DISPLAY).getRealMetrics(m);
-        float k = Math.min(1f, sink.quality().size / (float) Math.max(m.widthPixels, m.heightPixels));
-        int nw = Math.round(m.widthPixels * k) & align, nh = Math.round(m.heightPixels * k) & align;
+        Display d = dm.getDisplay(Display.DEFAULT_DISPLAY);
+        d.getRealMetrics(m);
+        // di layanan latar belakang ukuran bisa tetap memakai arah lama, jadi arahnya diambil dari rotasi
+        Display.Mode mode = d.getMode();
+        boolean turned = (d.getRotation() & 1) == 1;
+        boolean wide = (mode.getPhysicalWidth() > mode.getPhysicalHeight()) != turned;
+        int sw = wide ? Math.max(m.widthPixels, m.heightPixels) : Math.min(m.widthPixels, m.heightPixels);
+        int sh = m.widthPixels + m.heightPixels - sw;
+        float k = Math.min(1f, sink.quality().size / (float) Math.max(sw, sh));
+        int nw = Math.round(sw * k) & align, nh = Math.round(sh * k) & align;
         if (nw == w && nh == h) return false;
         w = nw;
         h = nh;
@@ -78,6 +87,7 @@ final class ScreenCapture implements DisplayManager.DisplayListener {
                 if (x != reader || !running) return;
                 Image i = x.acquireLatestImage();
                 if (i == null) return;
+                waitingSince = 0;
                 if (pending != null) pending.close();
                 pending = i;
             }
@@ -111,23 +121,49 @@ final class ScreenCapture implements DisplayManager.DisplayListener {
                 display.setSurface(null);
                 display.resize(w, h, dpi);
                 display.setSurface(encoder != null ? encoder.surface : reader.getSurface());
+                waitingSince = System.currentTimeMillis();
                 old.close();
                 if (oldEncoder != null) oldEncoder.close();
             }
         });
     }
 
+    /** Ukuran layar yang dilaporkan sistem kadang baru benar sesaat setelah pemberitahuan rotasi. */
+    void displayChanged() {
+        refresh();
+        grab.postDelayed(this::refresh, 300);
+        grab.postDelayed(this::refresh, 1200);
+    }
+
     private H264Encoder newEncoder() throws IOException {
         H264Encoder.Packer packer = new H264Encoder.Packer();
-        return new H264Encoder(w, h, quality.fps, quality.bitrate, true, encode, new H264Encoder.Out() {
+        H264Encoder[] self = new H264Encoder[1];
+        self[0] = new H264Encoder(w, h, quality.fps, quality.bitrate, true, encode, new H264Encoder.Out() {
             @Override public void format(MediaFormat f) { }
             @Override public void frame(ByteBuffer d, MediaCodec.BufferInfo info) {
                 byte[] f = packer.pack(d, info, 0);
-                if (f != null && running && !sink.stream(f)) askKeyframe();
+                // sisa keluaran encoder lama tidak boleh menimpa JPEG yang sudah mulai terkirim
+                if (f == null || !running || encoder != self[0]) return;
+                waitingSince = 0;
+                if (!sink.stream(f)) askKeyframe();
             }
             @Override public void failed(Exception e) {
+                if (encoder != self[0]) return;
                 noH264 = true;
                 refresh();
+            }
+        });
+        return self[0];
+    }
+
+    /** Layar yang diam tidak selalu digambar ke permukaan baru; pasang ulang sampai ada gambar. */
+    private void nudge() {
+        waitingSince = System.currentTimeMillis();
+        grab.post(() -> {
+            synchronized (lock) {
+                if (!running) return;
+                display.setSurface(null);
+                display.setSurface(encoder != null ? encoder.surface : reader.getSurface());
             }
         });
     }
@@ -150,6 +186,7 @@ final class ScreenCapture implements DisplayManager.DisplayListener {
     private void encodeLoop() {
         if (!running) return;
         long t = System.currentTimeMillis();
+        if (waitingSince != 0 && t - waitingSince > 700) nudge();
         try {
             if (sink.videoReady()) encodeOne();
         } catch (IllegalStateException e) {
@@ -207,7 +244,7 @@ final class ScreenCapture implements DisplayManager.DisplayListener {
         encodeThread.quitSafely();
     }
 
-    @Override public void onDisplayChanged(int id) { if (id == Display.DEFAULT_DISPLAY) refresh(); }
+    @Override public void onDisplayChanged(int id) { if (id == Display.DEFAULT_DISPLAY) displayChanged(); }
     @Override public void onDisplayAdded(int id) { }
     @Override public void onDisplayRemoved(int id) { }
 }
