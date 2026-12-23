@@ -11,6 +11,8 @@ import android.view.Surface;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import id.liveswitcher.core.Sink;
 
@@ -31,6 +33,7 @@ final class H264Encoder extends MediaCodec.Callback {
     private final ArrayDeque<Integer> free = new ArrayDeque<>();
     private final int inputSize;
     private byte[] srcRow, dstRow;
+    private final CountDownLatch ended = new CountDownLatch(1);
     private boolean closed;
     /** null bila masukannya gambar. */
     final Surface surface;
@@ -129,6 +132,18 @@ final class H264Encoder extends MediaCodec.Callback {
         });
     }
 
+    /** Tunggu semua frame yang sudah digambar keluar, paling lama ms. Hanya untuk masukan Surface. */
+    void drain(long ms) {
+        handler.post(() -> {
+            try {
+                if (!closed) codec.signalEndOfInputStream();
+            } catch (IllegalStateException e) {
+                ended.countDown();
+            }
+        });
+        try { ended.await(ms, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+    }
+
     /** Boleh dipanggil dari thread mana pun. */
     void close() {
         handler.post(() -> {
@@ -148,6 +163,7 @@ final class H264Encoder extends MediaCodec.Callback {
             ByteBuffer d = c.getOutputBuffer(i);
             if (d != null && info.size > 0) out.frame(d, info);
             c.releaseOutputBuffer(i, false);
+            if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) ended.countDown();
         } catch (IllegalStateException e) {
             out.failed(e);
         }

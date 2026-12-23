@@ -273,13 +273,13 @@ final class Recorder implements Hub.AudioTap, H264Encoder.Out {
 
     private void finish() {
         try {
-            audioThread.join(3000);
+            audioThread.join(1000);
             drawThread.quitSafely();
-            drawThread.join(1000);
-            Thread.sleep(150); // beri waktu frame terakhir keluar dari encoder
+            drawThread.join(500);
         } catch (InterruptedException ignored) {
             // tetap tutup filenya
         }
+        video.drain(2500);
         video.close();
         encodeThread.quitSafely();
         boolean ok = false;
