@@ -124,7 +124,7 @@ public final class MainActivity extends Activity {
         box.addView(text("Mengirim layar, kamera, atau suara HP ini ke server.", 14, DIM, false));
         TextView err = text("", 14, ERR, false);
         box.addView(err, wide(20));
-        refresh = () -> err.setText(StreamService.error);
+        refresh = () -> put(err, StreamService.error);
     }
 
     private void showConnect() {
@@ -185,7 +185,7 @@ public final class MainActivity extends Activity {
         Button back = button("Kembali", false);
         back.setOnClickListener(v -> { connectForm = false; StreamService.error = ""; tick(); });
         box.addView(back, wide(10));
-        refresh = () -> err.setText(StreamService.error);
+        refresh = () -> put(err, StreamService.error);
         scan.run();
     }
 
@@ -211,10 +211,14 @@ public final class MainActivity extends Activity {
             DeviceLink l = s == null ? null : s.link();
             if (l == null) return;
             boolean ok = l.state() == DeviceLink.State.CONNECTED;
-            title.setText(ok ? "Perangkat " + l.number() : "Menyambung…");
+            put(title, ok ? "Perangkat " + l.number() : "Menyambung…");
             boolean v = l.live() && !s.videoKind.equals("none"), a = l.audioLive() && !s.audioKind.equals("none");
-            tally.setText(!ok ? "Mencari server, pastikan WiFi sama" : v && a ? "Gambar dan suara tayang" : v ? "Gambar tayang" : a ? "Suara tayang" : "Siap, belum ditayangkan");
-            tally.setBackground(round(v || a ? AIR : PANEL));
+            put(tally, !ok ? "Mencari server, pastikan WiFi sama" : v && a ? "Gambar dan suara tayang" : v ? "Gambar tayang" : a ? "Suara tayang" : "Siap, belum ditayangkan");
+            int color = v || a ? AIR : PANEL;
+            if (!Integer.valueOf(color).equals(tally.getTag())) {
+                tally.setTag(color);
+                tally.setBackground(round(color));
+            }
             byte[] f = s.preview();
             preview.setVisibility(f == null ? View.GONE : View.VISIBLE);
             if (f != null) preview.setImageBitmap(decode(f));
@@ -280,13 +284,16 @@ public final class MainActivity extends Activity {
             StreamService x = StreamService.get();
             if (x == null) return;
             String e = !notice.isEmpty() ? notice : StreamService.error;
-            err.setText(e);
+            put(err, e);
             err.setVisibility(e.isEmpty() ? View.GONE : View.VISIBLE);
             boolean on = !x.videoKind.equals("none") || !x.audioKind.equals("none");
-            share.setText(on ? "HP ini: " + name(VIDEOS, x.videoKind, "") + name(AUDIOS, x.audioKind, x.videoKind.equals("none") ? "" : " + ") : "Bagikan dari HP ini");
+            put(share, on ? "HP ini: " + name(VIDEOS, x.videoKind, "") + name(AUDIOS, x.audioKind, x.videoKind.equals("none") ? "" : " + ") : "Bagikan dari HP ini");
             panel[0].run();
         };
     }
+
+    /** Hindari menggambar ulang (dan pengumuman pembaca layar) bila teksnya sama. */
+    private static void put(TextView t, String s) { if (!s.contentEquals(t.getText())) t.setText(s); }
 
     private static String name(String[][] list, String key, String prefix) {
         for (String[] o : list) if (o[0].equals(key) && !key.equals("none")) return prefix + o[1];
@@ -329,7 +336,7 @@ public final class MainActivity extends Activity {
                 b.setBackground(round(on ? AMBER : PANEL));
                 b.setTextColor(on ? DARK : TEXT);
             }
-            err.setText(!notice.isEmpty() ? notice : StreamService.error);
+            put(err, !notice.isEmpty() ? notice : StreamService.error);
         };
     }
 
