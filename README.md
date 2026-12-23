@@ -8,8 +8,8 @@ Aplikasi Android untuk siaran langsung di jaringan lokal. Satu HP menjadi **serv
 2. HP utama: pilih **Server**. Alamat web dan PIN tampil di panel.
 3. HP lain: pilih **Perangkat**, pilih server yang ditemukan, isi PIN, **Sambungkan**. Nomor 1, 2, 3 dan seterusnya diberikan otomatis.
 4. Di tiap perangkat pilih **Gambar** (layar, kamera belakang/depan) dan **Suara** (mikrofon, suara internal). Keduanya bisa dipilih terpisah.
-5. Di server, ketuk kartu sumber untuk menayangkan, aktifkan suara di bagian Audio. **Bagikan dari HP ini** mengirim layar, kamera, atau suara HP server.
-6. Penonton membuka `http://alamat-server:8080`. Switcher juga bisa dibuka dari laptop di `http://alamat-server:8080/control` dengan PIN.
+5. Di server, ketuk kartu sumber untuk menayangkan, aktifkan suara perangkat di bagian Audio (awalnya senyap). **Bagikan dari HP ini** mengirim layar, kamera, atau suara HP server.
+6. Penonton membuka `http://alamat-server:8080` dan mengetuk **Nyalakan suara** (browser melarang suara otomatis). Switcher juga bisa dibuka dari laptop di `http://alamat-server:8080/control` dengan PIN.
 
 ## Build
 

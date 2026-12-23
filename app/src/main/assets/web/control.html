@@ -31,6 +31,7 @@ button,select{font:inherit;color:inherit;background:#2b3036;border:1px solid #48
 .kick{border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--dim);min-height:40px;font-size:13px}
 .ch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;background:var(--panel);border-radius:8px;padding:10px 12px}
 .ch+.ch{margin-top:8px}
+.ch.mute .vu i{background:#6b737c}
 .ch button[aria-checked=true]{background:var(--aud);border-color:var(--aud);color:#1a1300}
 .ch input{width:100%;accent-color:var(--aud);min-height:28px}
 .vu{height:6px;background:#0d0e10;border-radius:3px;overflow:hidden;margin-top:5px}
@@ -134,15 +135,15 @@ function makeCard(id) {
   return { root, pick, cv, name, sub, tag };
 }
 function makeChan(id) {
-  const root = el('div', 'ch'), left = el('div'), name = el('div'), bar = el('div', 'vu'), vu = el('i');
+  const root = el('div', 'ch'), left = el('div'), name = el('div'), note = el('div', 'dim'), bar = el('div', 'vu'), vu = el('i');
   const on = el('button'), gain = el('input');
-  bar.append(vu); left.append(name, bar);
+  bar.append(vu); left.append(name, note, bar);
   on.setAttribute('role', 'switch');
   gain.type = 'range'; gain.min = 0; gain.max = 200; gain.style.gridColumn = '1/-1';
   root.append(left, on, gain);
   on.onclick = () => { const s = st.sources.find(x => x.id === id); link.send('audio ' + id + ' ' + (s.on ? 0 : 1)); };
   gain.oninput = () => link.send('gain ' + id + ' ' + gain.value);
-  return { root, name, on, gain, vu };
+  return { root, name, note, on, gain, vu };
 }
 function render() {
   player.setState(st);
@@ -180,6 +181,8 @@ function render() {
   for (const s of heard) {
     const c = chans.get(s.id);
     c.name.textContent = label(s) + ', ' + (AUDIO[s.audio] || 'tidak mengirim').toLowerCase();
+    c.note.textContent = s.on ? 'Terdengar oleh penonton' : 'Senyap, ketuk tombol agar terdengar';
+    c.root.classList.toggle('mute', !s.on);
     c.on.textContent = s.on ? 'Aktif' : 'Senyap';
     c.on.setAttribute('aria-checked', s.on);
     c.on.setAttribute('aria-label', 'Suara ' + label(s));
@@ -189,7 +192,7 @@ function render() {
   $('addr').textContent = st.urls.length ? st.urls.join('\n') : 'Belum terhubung ke WiFi atau hotspot';
   $('addr').style.whiteSpace = 'pre-line';
   $('pinv').textContent = st.pin;
-  $('viewers').textContent = st.viewers ? st.viewers + ' penonton terhubung' : 'Belum ada penonton';
+  $('viewers').textContent = st.viewers ? st.viewers + ' penonton terhubung, ' + st.listeners + ' menyalakan suara' : 'Belum ada penonton';
   $('quality').value = st.quality; $('trans').value = st.trans;
   $('lock').setAttribute('aria-checked', st.lock);
   $('lock').textContent = st.lock ? 'Penonton wajib PIN' : 'Penonton tanpa PIN';

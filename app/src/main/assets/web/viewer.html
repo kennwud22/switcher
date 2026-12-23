@@ -20,6 +20,7 @@ button:hover{background:#39404a}
 button.main{background:#f2b134;border-color:#f2b134;color:#1a1300;font-weight:600}
 :focus-visible{outline:3px solid #f2b134;outline-offset:2px}
 input[type=range]{width:120px;accent-color:#f2b134}
+#snd.call{font-size:19px;padding:14px 22px}
 #stat{margin-left:auto;color:#c3cad1;font-size:14px}
 form{position:fixed;inset:0;display:grid;place-content:center;gap:12px;background:#15171a;padding:24px;justify-items:stretch}
 form input{font:600 26px/1 ui-monospace,monospace;letter-spacing:.25em;text-align:center;width:240px;padding:14px;border-radius:8px;border:1px solid #48505a;background:#0d0e10;color:#fff}
@@ -44,14 +45,19 @@ form p{margin:0;max-width:240px}
 <script>
 const $ = id => document.getElementById(id);
 const player = new Player($('view'));
-let pin = '', speaker = null, online = false, state = null, tried = false;
+let pin = '', speaker = null, online = false, state = null, tried = false, calling = false;
 
 function message() {
   const [b, s] = $('msg').children;
   const showing = state && state.slots.some(i => i >= 0);
+  const sound = online && state && state.sound;
   $('msg').hidden = online && showing;
-  b.textContent = online ? 'Belum ada tayangan' : 'Menyambung…';
-  s.textContent = online ? 'Tampilan muncul otomatis saat operator memilih sumber.' : 'Pastikan perangkat ini satu WiFi dengan server.';
+  b.textContent = sound ? 'Siaran suara' : online ? 'Belum ada tayangan' : 'Menyambung…';
+  s.textContent = sound ? (speaker ? 'Suara sedang diputar. Belum ada gambar.' : 'Ketuk "Nyalakan suara" di bawah untuk mendengar.') : online ? 'Tampilan muncul otomatis saat operator memilih sumber.' : 'Pastikan perangkat ini satu WiFi dengan server.';
+  // browser melarang suara otomatis: tombolnya dibuat menonjol dan tidak ikut bersembunyi
+  calling = !!sound && !speaker;
+  $('snd').classList.toggle('call', calling);
+  if (calling) document.body.classList.remove('idle');
   $('stat').textContent = online ? '' : 'Terputus, menyambung ulang…';
 }
 const link = new Link('viewer', () => pin, {
@@ -73,13 +79,16 @@ $('snd').onclick = async () => {
   $('snd').textContent = speaker ? 'Matikan suara' : 'Nyalakan suara';
   $('snd').className = speaker ? '' : 'main';
   $('vol').hidden = !speaker;
+  message(); wake();
 };
 $('vol').oninput = () => speaker && speaker.volume($('vol').value / 100);
 if (!document.documentElement.requestFullscreen) $('fs').hidden = true;
 $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 document.onfullscreenchange = () => { $('fs').textContent = document.fullscreenElement ? 'Keluar layar penuh' : 'Layar penuh'; };
 let t;
-const wake = () => { document.body.classList.remove('idle'); clearTimeout(t); t = setTimeout(() => { if (!$('bar').contains(document.activeElement) || !document.activeElement.matches(':focus-visible')) document.body.classList.add('idle'); }, 3500); };
+const wake = () => { document.body.classList.remove('idle'); clearTimeout(t); t = setTimeout(() => { if (calling) return; if (!$('bar').contains(document.activeElement) || !document.activeElement.matches(':focus-visible')) document.body.classList.add('idle'); }, 3500); };
 for (const ev of ['pointermove', 'pointerdown', 'keydown']) addEventListener(ev, wake);
+// HP menjeda audio setelah layar terkunci atau ada telepon
+for (const ev of ['pointerdown', 'visibilitychange']) document.addEventListener(ev, () => { if (speaker && speaker.ac.state !== 'running') speaker.resume(); });
 wake(); message();
 </script></body></html>

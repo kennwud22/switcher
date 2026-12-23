@@ -202,7 +202,10 @@ public final class Hub implements WsConn.Listener {
             return false;
         }
         if (p.role.equals("viewer")) {
-            if (a[0].equals("audio")) p.wantsAudio = a[1].equals("1");
+            if (a[0].equals("audio")) {
+                p.wantsAudio = a[1].equals("1");
+                broadcastState();
+            }
             return false;
         }
         switch (a[0]) {
@@ -265,6 +268,18 @@ public final class Hub implements WsConn.Listener {
         return layout.equals("full") ? 1 : layout.equals("grid") ? 4 : 2;
     }
 
+    /** Ada sumber yang aktif di mixer dan sedang mengirim suara. */
+    private boolean soundOn() {
+        for (Source s : sources.values()) if (s.audioOn && !s.audio.equals("none")) return true;
+        return false;
+    }
+
+    private int listenerCount() {
+        int n = 0;
+        for (Peer p : peers.values()) if (p.wantsAudio) n++;
+        return n;
+    }
+
     private boolean visible(int id) {
         for (int i = 0; i < slotCount(); i++) if (slots[i] == id) return true;
         return false;
@@ -276,6 +291,11 @@ public final class Hub implements WsConn.Listener {
 
     private void setSource(Source s, String video, String audio) {
         if (!video.matches("none|screen|camera") || !audio.matches("none|mic|internal")) return;
+        if (s == own && audio.equals("none") != s.audio.equals("none")) {
+            // operator sendiri yang memilih suara HP server, jadi langsung disuarakan
+            s.audioOn = !audio.equals("none");
+            mixer.set(s.id, s.audioOn, s.gain / 100f);
+        }
         s.video = video;
         s.audio = audio;
         if (video.equals("none")) s.last = null;
@@ -386,10 +406,10 @@ public final class Hub implements WsConn.Listener {
             b.append('}');
             sep = ",";
         }
-        b.append(']');
+        b.append("],\"sound\":").append(soundOn());
         if (control) {
             b.append(",\"quality\":\"").append(quality).append("\",\"lock\":").append(locked)
-                    .append(",\"viewers\":").append(viewerCount()).append(",\"pin\":").append(quote(pin)).append(",\"urls\":[");
+                    .append(",\"viewers\":").append(viewerCount()).append(",\"listeners\":").append(listenerCount()).append(",\"pin\":").append(quote(pin)).append(",\"urls\":[");
             sep = "";
             for (String u : urls) { b.append(sep).append(quote(u)); sep = ","; }
             b.append(']');
