@@ -21,7 +21,7 @@ public final class DeviceLink implements Sink, WsConn.Listener {
     private final int port;
     private final Events events;
     private volatile WsConn conn;
-    private volatile boolean running = true, live, audioLive;
+    private volatile boolean running = true, live, audioLive, h264;
     private volatile Quality quality = Quality.mid;
     private volatile State state = State.CONNECTING;
     private volatile int number;
@@ -90,13 +90,16 @@ public final class DeviceLink implements Sink, WsConn.Listener {
         switch (a[0]) {
             case "ok":
                 number = Integer.parseInt(a[1]);
-                state = State.CONNECTED;
-                c.sendText("src " + video + " " + audio);
+                synchronized (this) { // jangan sampai menimpa pilihan yang baru dibuat di source()
+                    state = State.CONNECTED;
+                    c.sendText("src " + video + " " + audio);
+                }
                 break;
             case "set":
                 quality = Quality.of(a[1]);
                 live = a[2].equals("1");
                 audioLive = a[3].equals("1");
+                h264 = a.length > 4 && a[4].equals("h264");
                 break;
             case "err": fatal(a[1].equals("pin") ? State.BAD_PIN : a[1].equals("lock") ? State.LOCKED : State.FULL); return;
             case "kick": fatal(State.KICKED); return;
@@ -109,7 +112,7 @@ public final class DeviceLink implements Sink, WsConn.Listener {
 
     @Override public void onClose(WsConn c) {
         conn = null;
-        live = audioLive = false;
+        live = audioLive = h264 = false;
         if (state == State.CONNECTED) state = State.CONNECTING;
         events.changed();
     }
@@ -123,6 +126,13 @@ public final class DeviceLink implements Sink, WsConn.Listener {
         WsConn c = conn;
         if (c != null && state == State.CONNECTED) c.sendVideo(0, f);
     }
+
+    @Override public boolean stream(byte[] f) {
+        WsConn c = conn;
+        return c != null && state == State.CONNECTED && c.sendStream(0, f, f[3] == 1);
+    }
+
+    @Override public boolean h264() { return h264; }
 
     @Override public void audio(byte[] f) {
         WsConn c = conn;

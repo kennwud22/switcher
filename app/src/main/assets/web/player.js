@@ -23,12 +23,157 @@ class Link {
   send(s) { if (this.ws.readyState === 1) this.ws.send(s); }
 }
 
+/** Membungkus H.264 Annex B menjadi potongan MP4 yang bisa diputar browser lewat MediaSource. */
+const Mp4 = {
+  box(type, ...parts) {
+    const n = parts.reduce((s, p) => s + p.length, 8), b = new Uint8Array(n);
+    new DataView(b.buffer).setUint32(0, n);
+    for (let i = 0; i < 4; i++) b[4 + i] = type.charCodeAt(i);
+    let o = 8;
+    for (const p of parts) { b.set(p, o); o += p.length; }
+    return b;
+  },
+  u32(...v) { const b = new Uint8Array(v.length * 4), d = new DataView(b.buffer); v.forEach((x, i) => d.setUint32(i * 4, x)); return b; },
+  u16(...v) { const b = new Uint8Array(v.length * 2), d = new DataView(b.buffer); v.forEach((x, i) => d.setUint16(i * 2, x)); return b; },
+  /** Potong Annex B menjadi NAL tanpa kode awal. */
+  nals(d) {
+    const out = [];
+    let start = -1;
+    for (let i = 0; i + 2 < d.length; i++) {
+      if (d[i + 2] > 1) { i += 2; continue; }
+      if (d[i] || d[i + 1] || d[i + 2] !== 1) continue;
+      if (start >= 0) out.push(d.subarray(start, i > start && d[i - 1] === 0 ? i - 1 : i));
+      start = i + 3;
+      i += 2;
+    }
+    if (start >= 0) out.push(d.subarray(start));
+    return out.filter(n => n.length);
+  },
+  /** Ukuran gambar dari SPS. */
+  size(sps) {
+    const r = [];
+    for (let i = 1; i < sps.length; i++) if (!(sps[i] === 3 && sps[i - 1] === 0 && sps[i - 2] === 0)) r.push(sps[i]);
+    let p = 0;
+    const bit = () => { const v = (r[p >> 3] >> (7 - (p & 7))) & 1; p++; return v; };
+    const bits = n => { let v = 0; while (n--) v = v * 2 + bit(); return v; };
+    const ue = () => { let z = 0; while (!bit() && z < 32) z++; return 2 ** z - 1 + bits(z); };
+    const se = () => { const v = ue(); return v & 1 ? (v + 1) / 2 : -v / 2; };
+    const profile = bits(8);
+    bits(16); ue();
+    let chroma = 1;
+    if ([100, 110, 122, 244, 44, 83, 86, 118, 128].includes(profile)) {
+      chroma = ue();
+      if (chroma === 3) bit();
+      ue(); ue(); bit();
+      if (bit()) for (let i = 0; i < (chroma === 3 ? 12 : 8); i++) if (bit()) {
+        let last = 8, next = 8;
+        for (let j = 0; j < (i < 6 ? 16 : 64); j++) { if (next) next = (last + se() + 256) % 256; last = next || last; }
+      }
+    }
+    ue();
+    const poc = ue();
+    if (poc === 0) ue();
+    else if (poc === 1) { bit(); se(); se(); for (let n = ue(); n > 0; n--) se(); }
+    ue(); bit();
+    const mw = ue() + 1, mh = ue() + 1, frame = bit();
+    if (!frame) bit();
+    bit();
+    let w = mw * 16, h = mh * 16 * (2 - frame);
+    if (bit()) {
+      const l = ue(), rr = ue(), t = ue(), b = ue(), sx = chroma === 1 || chroma === 2 ? 2 : 1, sy = (chroma === 1 ? 2 : 1) * (2 - frame);
+      w -= (l + rr) * sx; h -= (t + b) * sy;
+    }
+    return [w, h];
+  },
+  init(sps, pps, w, h) {
+    const { box, u32, u16 } = Mp4, z = n => new Uint8Array(n), m = u32(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000);
+    const avcC = box('avcC', Uint8Array.of(1, sps[1], sps[2], sps[3], 0xff, 0xe1), u16(sps.length), sps, Uint8Array.of(1), u16(pps.length), pps);
+    const avc1 = box('avc1', z(6), u16(1), z(16), u16(w, h), u32(0x480000, 0x480000, 0), u16(1), z(32), u16(24, 0xffff), avcC);
+    const stbl = box('stbl', box('stsd', u32(0, 1), avc1), box('stts', u32(0, 0)), box('stsc', u32(0, 0)), box('stsz', u32(0, 0, 0)), box('stco', u32(0, 0)));
+    const minf = box('minf', box('vmhd', u32(1, 0, 0)), box('dinf', box('dref', u32(0, 1), box('url ', u32(1)))), stbl);
+    const mdia = box('mdia', box('mdhd', u32(0, 0, 0, 1000, 0, 0x55c40000)), box('hdlr', u32(0, 0, 0x76696465, 0, 0, 0), z(1)), minf);
+    const tkhd = box('tkhd', u32(3, 0, 0, 1, 0, 0, 0, 0, 0, 0), m, u32(w * 65536, h * 65536));
+    return [box('ftyp', u32(0x69736f35, 0, 0x69736f35, 0x61766331)),
+      box('moov', box('mvhd', u32(0, 0, 0, 1000, 0, 0x10000, 0x1000000, 0, 0), m, z(24), u32(2)),
+        box('trak', tkhd, mdia), box('mvex', box('trex', u32(0, 1, 1, 0, 0, 0))))];
+  },
+  frame(seq, time, dur, key, nals) {
+    const { box, u32 } = Mp4, body = [];
+    let size = 0;
+    for (const n of nals) { body.push(u32(n.length), n); size += 4 + n.length; }
+    const moof = off => box('moof', box('mfhd', u32(0, seq)), box('traf', box('tfhd', u32(0x20000, 1)), box('tfdt', u32(0x1000000, 0, time)),
+      box('trun', u32(0x701, 1, off, dur, size, key ? 0x2000000 : 0x1010000))));
+    return [moof(moof(0).length + 8), box('mdat', ...body)];
+  }
+};
+
+const MediaSrc = window.MediaSource || window.ManagedMediaSource;
+const canH264 = !!MediaSrc && MediaSrc.isTypeSupported('video/mp4; codecs="avc1.42E01F"') && MediaSrc.isTypeSupported('video/mp4; codecs="avc1.4D401F"');
+
+/** Satu aliran H.264 langsung. Mengejar gambar terbaru, bukan memutar semuanya. */
+class Stream {
+  constructor(sps, pps, onpicture) {
+    this.sps = sps.slice(); this.seq = 0; this.time = 0; this.prev = null; this.queue = []; this.buf = null; this.dead = false;
+    [this.w, this.h] = Mp4.size(sps);
+    const v = this.video = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.autoplay = true; v.disableRemotePlayback = true;
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+    v.setAttribute('aria-hidden', 'true');
+    document.body.append(v);
+    const ms = new MediaSrc();
+    v.src = this.url = URL.createObjectURL(ms);
+    ms.addEventListener('sourceopen', () => {
+      if (this.dead || this.buf) return;
+      const hex = [...sps.subarray(1, 4)].map(x => x.toString(16).padStart(2, '0')).join('');
+      try { this.buf = ms.addSourceBuffer('video/mp4; codecs="avc1.' + hex + '"'); } catch (e) { this.dead = true; return; }
+      this.buf.addEventListener('updateend', () => this.pump());
+      this.pump();
+    });
+    v.addEventListener('error', () => { this.dead = true; });
+    this.queue.push(...Mp4.init(this.sps, pps.slice(), this.w, this.h));
+    const seen = () => { if (this.dead) return; onpicture(); next(); };
+    const next = () => v.requestVideoFrameCallback ? v.requestVideoFrameCallback(seen) : setTimeout(() => v.readyState > 1 ? seen() : next(), 40);
+    next();
+  }
+  same(sps) { return sps.length === this.sps.length && sps.every((x, i) => x === this.sps[i]); }
+  push(ts, key, nals) {
+    // garis waktu dibuat rapat: jeda saat layar diam tidak ikut menjadi jeda putar
+    const dur = this.prev === null ? 33 : Math.max(5, Math.min(100, (ts - this.prev) >>> 0));
+    this.prev = ts;
+    this.queue.push(...Mp4.frame(++this.seq, this.time, dur, key, nals));
+    this.time += dur;
+    this.pump();
+  }
+  pump() {
+    const b = this.buf, v = this.video;
+    if (this.dead || !b || b.updating) return;
+    try {
+      if (b.buffered.length) {
+        const end = b.buffered.end(b.buffered.length - 1), lag = end - v.currentTime;
+        if (lag > .5 || v.currentTime < b.buffered.start(0)) v.currentTime = Math.max(b.buffered.start(0), end - .06);
+        v.playbackRate = lag > .2 ? 1.15 : 1;
+        if (v.paused) v.play().catch(() => {});
+        if (v.currentTime - b.buffered.start(0) > 12) { b.remove(0, v.currentTime - 5); return; }
+      }
+      if (!this.queue.length) return;
+      const n = this.queue.reduce((s, q) => s + q.length, 0), all = new Uint8Array(n);
+      let o = 0;
+      for (const q of this.queue) { all.set(q, o); o += q.length; }
+      this.queue = [];
+      b.appendBuffer(all);
+    } catch (e) { this.dead = true; }
+  }
+  close() { this.dead = true; this.video.removeAttribute('src'); this.video.load(); this.video.remove(); URL.revokeObjectURL(this.url); }
+}
+
 /** Menyusun gambar semua sumber yang tayang ke satu canvas. */
 class Player {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
-    this.frames = new Map();   // id -> {bmp, rot}
+    this.frames = new Map();   // id -> {bmp, rot, w, h, close}
+    this.streams = new Map();  // id -> Stream
+    this.logo = null; this.logoV = 0;
     this.waiting = new Map();  // id -> buffer terbaru yang belum didekode
     this.busy = new Set();
     this.state = { layout: 'full', trans: 'cut', slots: [-1], sources: [] };
@@ -54,17 +199,67 @@ class Player {
       this.fadeFrom = performance.now();
     }
     this.state = s;
+    if (s.logo && s.logo !== this.logoV) {
+      const i = new Image();
+      i.onload = () => { this.logo = i; this.paint(); };
+      i.src = '/logo?v=' + s.logo;
+      this.logoV = s.logo;
+    }
     for (const id of [...this.frames.keys()]) {
       const src = s.sources.find(x => x.id === id);
-      if (!src || src.video === 'none') { this.frames.get(id).bmp.close(); this.frames.delete(id); }
+      if (!src || src.video === 'none') { this.frames.get(id).close(); this.frames.delete(id); }
     }
+    for (const id of [...this.streams.keys()]) if (!this.hasVideo(id)) this.endStream(id);
     this.paint();
   }
   hasVideo(id) { const s = this.state.sources.find(x => x.id === id); return !!s && s.video !== 'none'; }
   push(buf) {
-    const id = new Uint8Array(buf, 1, 1)[0];
+    const h = new Uint8Array(buf, 0, 4), id = h[1];
+    if (h[0] === 3) return this.h264(id, h[2] & 3, h[3] === 1, buf);
     this.waiting.set(id, buf);
     if (!this.busy.has(id)) this.decode(id);
+  }
+  h264(id, rot, key, buf) {
+    if (!canH264 || !this.hasVideo(id)) return;
+    this.waiting.delete(id);
+    const nals = Mp4.nals(new Uint8Array(buf, 8)), kind = n => n[0] & 31;
+    let s = this.streams.get(id);
+    if (key) {
+      const sps = nals.find(n => kind(n) === 7), pps = nals.find(n => kind(n) === 8);
+      if (sps && pps && (!s || s.dead || !s.same(sps))) {
+        if (s) this.endStream(id);
+        // gambar lama tetap tampil sampai gambar pertama aliran ini siap
+        s = new Stream(sps, pps, () => {
+          const old = this.frames.get(id);
+          if (old && old.bmp !== s.video) old.close();
+          if (!old || old.bmp !== s.video) this.frames.set(id, { bmp: s.video, rot: s.rot, w: s.w, h: s.h, close() { } });
+          this.shown(id);
+        });
+        this.streams.set(id, s);
+      }
+    }
+    if (!s || s.dead) return;
+    s.rot = rot;
+    const f = this.frames.get(id);
+    if (f && f.bmp === s.video) f.rot = rot;
+    const pic = nals.filter(n => kind(n) >= 1 && kind(n) <= 5);
+    if (pic.length) s.push(new DataView(buf).getUint32(4), key, pic);
+  }
+  endStream(id) {
+    const s = this.streams.get(id), f = this.frames.get(id);
+    if (!s) return;
+    if (f && f.bmp === s.video) { // simpan gambar terakhir supaya tidak berkedip hitam
+      const c = document.createElement('canvas');
+      c.width = s.w; c.height = s.h;
+      if (s.video.readyState > 1) c.getContext('2d').drawImage(s.video, 0, 0);
+      this.frames.set(id, { bmp: c, rot: f.rot, w: s.w, h: s.h, close() { } });
+    }
+    s.close();
+    this.streams.delete(id);
+  }
+  shown(id) {
+    if (this.onframe) this.onframe(id);
+    if (this.state.slots.includes(id)) this.paint();
   }
   async decode(id) {
     this.busy.add(id);
@@ -74,11 +269,11 @@ class Player {
       try {
         const bmp = await createImageBitmap(new Blob([new Uint8Array(buf, 4)], { type: 'image/jpeg' }));
         if (!this.hasVideo(id)) { bmp.close(); continue; }
+        if (this.streams.has(id)) this.endStream(id);
         const prev = this.frames.get(id);
-        this.frames.set(id, { bmp, rot: new Uint8Array(buf, 2, 1)[0] & 3 });
-        if (prev) prev.bmp.close();
-        if (this.onframe) this.onframe(id);
-        if (this.state.slots.includes(id)) this.paint();
+        this.frames.set(id, { bmp, rot: new Uint8Array(buf, 2, 1)[0] & 3, w: bmp.width, h: bmp.height, close() { bmp.close(); } });
+        if (prev) prev.close();
+        this.shown(id);
       } catch (e) { /* frame rusak: tunggu berikutnya */ }
     }
     this.busy.delete(id);
@@ -88,7 +283,7 @@ class Player {
     this.queued = true;
     requestAnimationFrame(() => { this.queued = false; this.draw(); });
   }
-  static size(f) { return f.rot & 1 ? [f.bmp.height, f.bmp.width] : [f.bmp.width, f.bmp.height]; }
+  static size(f) { return f.rot & 1 ? [f.h, f.w] : [f.w, f.h]; }
   /** Gambar utuh di dalam kotak, tidak terpotong, sudah diputar tegak. */
   static fit(ctx, f, x, y, w, h) {
     const [fw, fh] = Player.size(f), k = Math.min(w / fw, h / fh);
@@ -96,7 +291,7 @@ class Player {
     ctx.translate(x + w / 2, y + h / 2);
     ctx.rotate(f.rot * Math.PI / 2);
     ctx.scale(k, k);
-    ctx.drawImage(f.bmp, -f.bmp.width / 2, -f.bmp.height / 2);
+    ctx.drawImage(f.bmp, -f.w / 2, -f.h / 2, f.w, f.h);
     ctx.restore();
   }
   boxes(W, H) {
@@ -132,10 +327,34 @@ class Player {
       c.font = Math.round(Math.max(11, Math.min(w, h) * .05)) + 'px system-ui, sans-serif';
       c.fillText('Menunggu gambar…', x + w / 2, y + h / 2);
     });
+    this.overlay(c, W, H);
     if (this.fadeFrom) {
       const a = 1 - (performance.now() - this.fadeFrom) / 400;
       if (a <= 0) this.fadeFrom = 0;
       else { c.globalAlpha = a; c.drawImage(this.old, 0, 0, W, H); c.globalAlpha = 1; this.paint(); }
+    }
+  }
+  /** Teks dan logo. Ukuran dan letaknya sama dengan ProgramPainter di Android, supaya rekaman tampak sama. */
+  overlay(c, W, H) {
+    const s = this.state, u = Math.min(W, H), m = u * .04;
+    if (s.logoOn && this.logo) {
+      const k = Math.min(W * .2 / this.logo.width, H * .16 / this.logo.height), w = this.logo.width * k, h = this.logo.height * k;
+      c.drawImage(this.logo, s.logoPos[1] === 'l' ? m : W - m - w, s.logoPos[0] === 't' ? m : H - m - h, w, h);
+    }
+    if (s.textOn && s.text) {
+      let px = u * .06;
+      c.textAlign = 'left';
+      c.textBaseline = 'middle';
+      const font = () => { c.font = '600 ' + px + 'px sans-serif'; return c.measureText(s.text).width; };
+      let tw = font();
+      const room = W - 2 * m - px * 1.4;
+      if (tw > room) { px *= room / tw; tw = font(); }
+      const h = px * 1.8, y = s.textPos === 'top' ? m : H - m - h;
+      c.fillStyle = 'rgba(0,0,0,.72)';
+      c.fillRect(m, y, tw + px * 1.4, h);
+      c.fillStyle = '#fff';
+      c.fillText(s.text, m + px * .7, y + h / 2);
+      c.textBaseline = 'alphabetic';
     }
   }
 }

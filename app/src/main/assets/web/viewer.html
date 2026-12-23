@@ -61,9 +61,9 @@ function message() {
   $('stat').textContent = online ? '' : 'Terputus, menyambung ulang…';
 }
 const link = new Link('viewer', () => pin, {
-  ready() { online = true; $('gate').hidden = true; if (speaker) link.send('audio 1'); message(); },
+  ready() { online = true; if (!canH264) link.send('caps 0'); $('gate').hidden = true; if (speaker) link.send('audio 1'); message(); },
   json(s) { state = s; player.setState(s); message(); },
-  binary(b) { new Uint8Array(b, 0, 1)[0] === 1 ? player.push(b) : speaker && speaker.push(b); },
+  binary(b) { new Uint8Array(b, 0, 1)[0] !== 2 ? player.push(b) : speaker && speaker.push(b); },
   denied(why) {
     online = false;
     $('gate').hidden = false;

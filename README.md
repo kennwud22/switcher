@@ -13,14 +13,19 @@ Aplikasi Android untuk siaran langsung di jaringan lokal. Satu HP menjadi **serv
 
 ## Build
 
-`./gradlew assembleDebug` (JDK 17, Android SDK 34). GitHub Actions juga membuat APK di setiap push; hasilnya ada di tab Actions, artefak `LiveSwitcher-apk`.
+`./gradlew assembleRelease` (JDK 17, Android SDK 34). GitHub Actions juga membuat APK di setiap push; hasilnya ada di tab Actions, artefak `LiveSwitcher-apk`.
 
 ## Batasan
 
 - Android 8.0 ke atas; suara internal butuh Android 10, dan sebagian aplikasi melarang suaranya direkam.
-- Video dikirim sebagai JPEG beruntun: ringan bagi server dan pindah sumber seketika, tetapi butuh bandwidth WiFi lebih besar daripada H.264. Pakai WiFi 5 GHz atau kualitas Hemat bila tersendat.
+- Video bawaannya JPEG: cocok untuk semua browser, tetapi boros WiFi. Pilih **H.264** di Pengaturan untuk menghemat. Bila ada penonton yang browsernya tidak mendukung, server kembali ke JPEG sendiri.
+- Rekaman tersimpan di `Movies/LiveSwitcher`. Selama merekam, video memakai JPEG, dan transisi memudar tidak ikut terekam.
 - Lalu lintas tidak dienkripsi. Pakai di jaringan yang Anda percaya, dan aktifkan "Penonton wajib PIN" bila perlu.
-- APK debug dari setiap build memakai kunci berbeda, jadi hapus versi lama sebelum memasang yang baru.
+- Tanpa secret `KEYSTORE_BASE64` (lihat di bawah), setiap build memakai kunci berbeda dan versi lama harus dihapus dulu.
+
+## Kunci APK tetap
+
+Buat secret bernama `KEYSTORE_BASE64` di Settings > Secrets and variables > Actions, isinya file PKCS12 dalam base64 (alias dan kata sandi `liveswitcher`). Simpan file aslinya baik-baik dan jangan masukkan ke repo ini.
 
 ## Struktur
 

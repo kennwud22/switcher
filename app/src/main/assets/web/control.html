@@ -27,7 +27,7 @@ button,select{font:inherit;color:inherit;background:#2b3036;border:1px solid #48
 .meta{padding:8px 10px}
 .meta b{display:block}
 .meta span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tag{color:#ff8a80;font-weight:600;font-size:13px;min-height:1.4em}
+.meta .tag{white-space:normal;color:#ff8a80;font-weight:600;font-size:13px;min-height:1.4em}
 .kick{border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--dim);min-height:40px;font-size:13px}
 .ch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;background:var(--panel);border-radius:8px;padding:10px 12px}
 .ch+.ch{margin-top:8px}
@@ -37,13 +37,17 @@ button,select{font:inherit;color:inherit;background:#2b3036;border:1px solid #48
 .vu{height:6px;background:#0d0e10;border-radius:3px;overflow:hidden;margin-top:5px}
 .vu i{display:block;height:100%;width:100%;background:var(--aud);transform-origin:left;transform:scaleX(0);transition:transform .15s linear}
 #addr{font:600 18px/1.35 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all}
+#rec{border-color:var(--air)}
+.row #rec[aria-pressed=true]{background:var(--air);border-color:var(--air);color:#fff;font-variant-numeric:tabular-nums}
+#text{flex:1 1 180px;min-width:0;font:inherit;color:inherit;background:#0d0e10;border:1px solid #48505a;border-radius:8px;padding:8px 12px;min-height:44px}
+section>.row+.row{margin-top:8px}
 .info{background:var(--panel);border-radius:8px;padding:12px;display:grid;gap:4px}
 form{max-width:300px;margin:18vh auto;padding:0 16px;display:grid;gap:12px}
 form input{font:600 26px/1 ui-monospace,monospace;letter-spacing:.25em;text-align:center;width:100%;padding:14px;border-radius:8px;border:1px solid #48505a;background:#0d0e10;color:#fff}
 #err{color:#ff8a80;min-height:1.4em}
 #lost{background:#5b1a17;padding:8px 12px;text-align:center}
 @media(min-width:820px){main{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}.l,.r{display:grid;gap:18px}}
-@media(max-width:819px){.l,.r{display:contents}#o1{order:1}#o2{order:2}#o3{order:3}#o4{order:4}#o0{order:0}}
+@media(max-width:819px){.l,.r{display:contents}#o1{order:1}#o2{order:2}#o3{order:3}#o5{order:4}#o4{order:5}#o0{order:0}}
 </style></head><body>
 <div id="lost" role="status" hidden>Terputus dari server, menyambung ulang…</div>
 <form id="gate" hidden><label for="pin">PIN dari HP server</label>
@@ -53,7 +57,10 @@ form input{font:600 26px/1 ui-monospace,monospace;letter-spacing:.25em;text-alig
  <div class="l">
   <section id="o0"><canvas id="pgm" aria-label="Tayangan utama"></canvas>
    <div class="row" style="margin-top:10px" id="layouts" role="group" aria-label="Tata letak"></div>
-   <div class="row" style="margin-top:8px" id="slots" role="group" aria-label="Posisi yang diisi"></div></section>
+   <div class="row" style="margin-top:8px" id="slots" role="group" aria-label="Posisi yang diisi"></div>
+   <div class="row" style="margin-top:8px"><button id="rec">Rekam</button>
+    <select id="shape" aria-label="Bentuk rekaman"><option value="landscape">Mendatar 16:9</option><option value="portrait">Tegak 9:16</option></select></div>
+   <p class="dim" id="recnote" role="status" style="margin-top:6px"></p></section>
   <section id="o1"><h2 id="hint"></h2><div id="cards"></div></section>
  </div>
  <div class="r">
@@ -61,10 +68,18 @@ form input{font:600 26px/1 ui-monospace,monospace;letter-spacing:.25em;text-alig
   <section id="o3" class="info"><p class="dim">Alamat untuk penonton</p><p id="addr"></p>
    <p class="dim">PIN untuk perangkat dan switcher</p><p id="pinv" style="font:600 18px ui-monospace,monospace;letter-spacing:.15em"></p>
    <p id="viewers" class="dim"></p></section>
+  <section id="o5"><h2>Teks dan logo</h2>
+   <div class="row"><input id="text" maxlength="100" placeholder="Judul atau nama pembicara" aria-label="Teks di layar">
+    <button id="texton" role="switch">Tampilkan teks</button></div>
+   <div class="row"><label class="row">Letak teks <select id="textpos"><option value="bottom">Bawah</option><option value="top">Atas</option></select></label></div>
+   <div class="row"><button id="pick">Pilih logo</button><button id="logoon" role="switch">Tampilkan logo</button>
+    <select id="logopos" aria-label="Letak logo"><option value="tr">Kanan atas</option><option value="tl">Kiri atas</option><option value="br">Kanan bawah</option><option value="bl">Kiri bawah</option></select></div>
+   <input id="file" type="file" accept="image/*" hidden><p class="dim" id="logonote" role="status"></p></section>
   <section id="o4"><h2>Pengaturan</h2><div class="row">
    <label class="row">Kualitas <select id="quality"><option value="low">Hemat</option><option value="mid">Sedang</option><option value="high">Tinggi</option></select></label>
    <label class="row">Transisi <select id="trans"><option value="cut">Langsung</option><option value="fade">Memudar</option></select></label>
-   <button id="lock" role="switch"></button></div></section>
+   <label class="row">Video <select id="codec"><option value="jpeg">JPEG, paling cocok</option><option value="h264">H.264, hemat WiFi</option></select></label>
+   <button id="lock" role="switch"></button></div><p class="dim" id="codecnote" style="margin-top:6px"></p></section>
  </div>
 </main>
 <script src="/player.js"></script>
@@ -95,6 +110,39 @@ const link = new Link('control', () => pin, {
 $('gate').onsubmit = e => { e.preventDefault(); pin = $('pin').value.trim(); tried = true; if (pin) link.open(); };
 $('quality').onchange = e => link.send('quality ' + e.target.value);
 $('trans').onchange = e => link.send('trans ' + e.target.value);
+$('codec').onchange = e => link.send('codec ' + e.target.value);
+$('rec').onclick = () => link.send('rec ' + (st.rec ? 0 : 1) + ' ' + $('shape').value);
+let recFrom = 0;
+setInterval(() => { if (recFrom) recText(); }, 500);
+function recText() {
+  const s = Math.floor((performance.now() - recFrom) / 1000), p = n => String(n).padStart(2, '0');
+  $('rec').textContent = 'Berhenti merekam ' + (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
+}
+const sendText = () => link.send('text ' + encodeURIComponent($('text').value.trim()));
+let textTimer;
+$('text').oninput = () => { clearTimeout(textTimer); textTimer = setTimeout(sendText, 350); };
+$('texton').onclick = () => { clearTimeout(textTimer); sendText(); link.send('texton ' + (st.textOn ? 0 : 1)); };
+$('textpos').onchange = e => link.send('textpos ' + e.target.value);
+$('logopos').onchange = e => link.send('logopos ' + e.target.value);
+$('logoon').onclick = () => link.send('logoon ' + (st.logoOn ? 0 : 1));
+$('pick').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  $('file').value = '';
+  if (!f) return;
+  const url = URL.createObjectURL(f), i = new Image();
+  try {
+    i.src = url;
+    await i.decode();
+    const k = Math.min(1, 480 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k));
+    c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
+    const png = await new Promise(r => c.toBlob(r, 'image/png'));
+    link.send(new Blob([Uint8Array.of(9), png]));
+    $('logonote').textContent = '';
+  } catch (e) { $('logonote').textContent = 'Gambar ini tidak bisa dibuka. Coba file PNG atau JPG.'; }
+  URL.revokeObjectURL(url);
+};
 $('lock').onclick = () => link.send('lock ' + (st.lock ? 0 : 1));
 
 const layoutBtn = {};
@@ -194,6 +242,20 @@ function render() {
   $('pinv').textContent = st.pin;
   $('viewers').textContent = st.viewers ? st.viewers + ' penonton terhubung, ' + st.listeners + ' menyalakan suara' : 'Belum ada penonton';
   $('quality').value = st.quality; $('trans').value = st.trans;
+  recFrom = st.rec ? performance.now() - st.rec : 0;
+  $('rec').setAttribute('aria-pressed', !!st.rec);
+  $('shape').hidden = !!st.rec;
+  if (st.rec) recText(); else $('rec').textContent = 'Rekam';
+  $('recnote').textContent = st.recNote;
+  $('codec').value = st.codec;
+  $('codecnote').textContent = st.codec !== 'h264' ? '' : st.rec ? 'Selama merekam, video sementara memakai JPEG.'
+    : st.noH264 ? 'Ada penonton yang browsernya tidak mendukung H.264, jadi video memakai JPEG.' : '';
+  if (document.activeElement !== $('text')) $('text').value = st.text;
+  $('textpos').value = st.textPos; $('logopos').value = st.logoPos;
+  $('texton').setAttribute('aria-checked', st.textOn); $('texton').textContent = st.textOn ? 'Teks tampil' : 'Tampilkan teks';
+  $('logoon').setAttribute('aria-checked', st.logoOn); $('logoon').textContent = st.logoOn ? 'Logo tampil' : 'Tampilkan logo';
+  $('logoon').hidden = $('logopos').hidden = !st.logo;
+  $('pick').textContent = st.logo ? 'Ganti logo' : 'Pilih logo';
   $('lock').setAttribute('aria-checked', st.lock);
   $('lock').textContent = st.lock ? 'Penonton wajib PIN' : 'Penonton tanpa PIN';
 }

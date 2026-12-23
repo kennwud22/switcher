@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -14,6 +15,7 @@ import android.graphics.Matrix;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.projection.MediaProjectionManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -23,6 +25,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -44,7 +48,7 @@ import id.liveswitcher.core.Sink;
 public final class MainActivity extends Activity {
     private static final int BG = 0xFF15171A, PANEL = 0xFF2B3036, TEXT = 0xFFECEFF1, DIM = 0xFFA8B0B8,
             AIR = 0xFFE5322D, AMBER = 0xFFF2B134, DARK = 0xFF1A1300, ERR = 0xFFFF8A80;
-    private static final int REQ_PROJECTION = 1, REQ_PERMISSION = 2;
+    private static final int REQ_PROJECTION = 1, REQ_PERMISSION = 2, REQ_FILE = 3;
     private static final String[][] VIDEOS = {{"none", "Tidak ada"}, {"screen", "Layar"}, {"back", "Kamera belakang"}, {"front", "Kamera depan"}};
     private static final String[][] AUDIOS = {{"none", "Tidak ada"}, {"mic", "Mikrofon"}, {"internal", "Suara internal"}};
 
@@ -59,6 +63,7 @@ public final class MainActivity extends Activity {
     private String[] waiting;
     private String notice = "";
     private AlertDialog dialog;
+    private ValueCallback<Uri[]> fileWanted;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -228,6 +233,20 @@ public final class MainActivity extends Activity {
                 return !"127.0.0.1".equals(r.getUrl().getHost());
             }
         });
+        web.setWebChromeClient(new WebChromeClient() { // pemilih gambar untuk logo
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fileWanted != null) fileWanted.onReceiveValue(null);
+                fileWanted = cb;
+                try {
+                    startActivityForResult(p.createIntent(), REQ_FILE);
+                } catch (ActivityNotFoundException e) {
+                    fileWanted = null;
+                    notice = "Tidak ada aplikasi untuk memilih gambar.";
+                    return false;
+                }
+                return true;
+            }
+        });
         web.loadUrl(s.controlUrl());
         root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         TextView err = text("", 14, ERR, false);
@@ -340,6 +359,11 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int code, Intent data) {
         super.onActivityResult(req, code, data);
+        if (req == REQ_FILE) {
+            if (fileWanted != null) fileWanted.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(code, data));
+            fileWanted = null;
+            return;
+        }
         if (req != REQ_PROJECTION || waiting == null) return;
         if (code == RESULT_OK && data != null) apply(code, data);
         else { waiting = null; notice = "Berbagi layar dibatalkan."; }

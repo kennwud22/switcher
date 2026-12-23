@@ -6,6 +6,8 @@ import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.media.Image;
+import android.media.MediaCodec;
+import android.media.MediaFormat;
 import android.media.ImageReader;
 import android.media.projection.MediaProjection;
 import android.os.Handler;
@@ -14,10 +16,13 @@ import android.util.DisplayMetrics;
 import android.view.Display;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
 
+import id.liveswitcher.core.Quality;
 import id.liveswitcher.core.Sink;
 
-/** Menangkap layar sebagai JPEG, mengikuti rotasi layar. */
+/** Menangkap layar sebagai JPEG atau H.264, mengikuti rotasi layar. */
 final class ScreenCapture implements DisplayManager.DisplayListener {
     private final DisplayManager dm;
     private final Sink sink;
@@ -30,6 +35,10 @@ final class ScreenCapture implements DisplayManager.DisplayListener {
     private Bitmap bitmap;
     private int w, h, dpi;
     private volatile boolean running = true;
+    private H264Encoder encoder;
+    private volatile boolean noH264;
+    private Quality quality;
+    private long keyAskedAt;
 
     ScreenCapture(Context ctx, MediaProjection projection, Sink sink) {
         this.sink = sink;
@@ -44,14 +53,16 @@ final class ScreenCapture implements DisplayManager.DisplayListener {
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.getSurface(), null, grab);
         dm.registerDisplayListener(this, grab);
         encode.post(this::encodeLoop);
+        refresh();
     }
 
     /** @return true bila ukuran berubah */
     private boolean measure() {
+        int align = wantH264() ? ~15 : ~1; // encoder perangkat keras lazimnya minta kelipatan 16
         DisplayMetrics m = new DisplayMetrics();
         dm.getDisplay(Display.DEFAULT_DISPLAY).getRealMetrics(m);
         float k = Math.min(1f, sink.quality().size / (float) Math.max(m.widthPixels, m.heightPixels));
-        int nw = Math.round(m.widthPixels * k) & ~1, nh = Math.round(m.heightPixels * k) & ~1;
+        int nw = Math.round(m.widthPixels * k) & align, nh = Math.round(m.heightPixels * k) & align;
         if (nw == w && nh == h) return false;
         w = nw;
         h = nh;
@@ -74,18 +85,64 @@ final class ScreenCapture implements DisplayManager.DisplayListener {
         return r;
     }
 
-    /** Dipanggil saat layar diputar atau kualitas diganti. */
+    private boolean wantH264() { return sink.h264() && !noH264; }
+
+    /** Dipanggil saat layar diputar, kualitas diganti, atau H.264 dinyalakan/dimatikan. */
     void refresh() {
         grab.post(() -> {
             synchronized (lock) {
-                if (!running || !measure()) return;
+                if (!running) return;
+                boolean h264 = wantH264(), switched = h264 != (encoder != null), requality = h264 && quality != sink.quality();
+                if (!measure() && !switched && !requality) return;
                 if (pending != null) { pending.close(); pending = null; }
+                H264Encoder oldEncoder = encoder;
                 ImageReader old = reader;
+                encoder = null;
+                if (h264) {
+                    try {
+                        quality = sink.quality();
+                        encoder = newEncoder();
+                    } catch (IOException e) {
+                        noH264 = true; // HP ini tidak sanggup: tetap kirim JPEG
+                        measure();
+                    }
+                }
                 reader = newReader();
                 display.setSurface(null);
                 display.resize(w, h, dpi);
-                display.setSurface(reader.getSurface());
+                display.setSurface(encoder != null ? encoder.surface : reader.getSurface());
                 old.close();
+                if (oldEncoder != null) oldEncoder.close();
+            }
+        });
+    }
+
+    private H264Encoder newEncoder() throws IOException {
+        H264Encoder.Packer packer = new H264Encoder.Packer();
+        return new H264Encoder(w, h, quality.fps, quality.bitrate, true, encode, new H264Encoder.Out() {
+            @Override public void format(MediaFormat f) { }
+            @Override public void frame(ByteBuffer d, MediaCodec.BufferInfo info) {
+                byte[] f = packer.pack(d, info, 0);
+                if (f != null && running && !sink.stream(f)) askKeyframe();
+            }
+            @Override public void failed(Exception e) {
+                noH264 = true;
+                refresh();
+            }
+        });
+    }
+
+    /** Aliran ke server terputus. Layar diam tidak menghasilkan frame, jadi dipaksa menggambar ulang. */
+    private void askKeyframe() {
+        long now = System.currentTimeMillis();
+        if (now - keyAskedAt < 1000) return;
+        keyAskedAt = now;
+        grab.post(() -> {
+            synchronized (lock) {
+                if (!running || encoder == null) return;
+                encoder.requestKeyframe();
+                display.setSurface(null);
+                display.setSurface(encoder.surface);
             }
         });
     }
@@ -143,6 +200,7 @@ final class ScreenCapture implements DisplayManager.DisplayListener {
             running = false;
             if (pending != null) { pending.close(); pending = null; }
             display.release();
+            if (encoder != null) encoder.close();
             reader.close();
         }
         grabThread.quitSafely();

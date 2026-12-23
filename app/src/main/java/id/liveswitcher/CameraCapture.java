@@ -12,6 +12,8 @@ import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
 import android.media.Image;
+import android.media.MediaCodec;
+import android.media.MediaFormat;
 import android.media.ImageReader;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -19,12 +21,13 @@ import android.util.Size;
 import android.view.OrientationEventListener;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Collections;
 
 import id.liveswitcher.core.Sink;
 
-/** Kamera sebagai JPEG. Rotasi dikirim di header, penonton yang memutar gambarnya. */
+/** Kamera sebagai JPEG atau H.264. Rotasi dikirim di header, penonton yang memutar gambarnya. */
 final class CameraCapture {
     interface Errors { void cameraFailed(String why); }
 
@@ -41,6 +44,9 @@ final class CameraCapture {
     private volatile boolean running = true;
     private long nextAt;
     private byte[] nv21, row;
+    private H264Encoder encoder;
+    private boolean noH264;
+    private long keyAskedAt, previewAt;
     /** Frame terakhir untuk pratinjau di layar HP. */
     volatile byte[] last;
 
@@ -125,19 +131,57 @@ final class CameraCapture {
         try (Image i = r.acquireLatestImage()) {
             if (i == null) return;
             long now = System.currentTimeMillis();
-            if (now < nextAt || !sink.videoReady()) return;
+            boolean h264 = sink.h264() && !noH264;
+            if (now < nextAt || (!h264 && !sink.videoReady())) return;
             nextAt = now + 1000 / (sink.live() ? sink.quality().fps : Sink.IDLE_FPS) - 8;
             int w = i.getWidth(), h = i.getHeight();
+            if (h264) {
+                stream(i, w, h);
+                if (now < previewAt) return;
+                previewAt = now + 500;
+            } else if (encoder != null) {
+                encoder.close();
+                encoder = null;
+            }
             toNv21(i, w, h);
-            int rot = (front ? sensor - tiltDegrees + 360 : sensor + tiltDegrees) % 360 / 90;
+            int rot = rotation();
             ByteArrayOutputStream out = new ByteArrayOutputStream(128 * 1024);
             out.write(new byte[]{Sink.VIDEO, 0, (byte) rot, 0}, 0, Sink.HEADER);
             new YuvImage(nv21, ImageFormat.NV21, w, h, null).compressToJpeg(new Rect(0, 0, w, h), sink.quality().jpeg, out);
             last = out.toByteArray();
-            sink.video(last);
+            if (!h264) sink.video(last);
         } catch (IllegalStateException e) {
             // pembaca ditutup saat berhenti
         }
+    }
+
+    private int rotation() { return (front ? sensor - tiltDegrees + 360 : sensor + tiltDegrees) % 360 / 90; }
+
+    private void stream(Image i, int w, int h) {
+        try {
+            if (encoder == null) encoder = newEncoder(w, h);
+            encoder.encode(i, w, h);
+        } catch (IOException | RuntimeException e) {
+            noH264 = true; // HP ini tidak sanggup: frame berikutnya kembali JPEG
+            if (encoder != null) encoder.close();
+            encoder = null;
+        }
+    }
+
+    private H264Encoder newEncoder(int w, int h) throws IOException {
+        H264Encoder.Packer packer = new H264Encoder.Packer();
+        return new H264Encoder(w, h, sink.quality().fps, sink.quality().bitrate, false, handler, new H264Encoder.Out() {
+            @Override public void format(MediaFormat f) { }
+            @Override public void frame(ByteBuffer d, MediaCodec.BufferInfo info) {
+                byte[] f = packer.pack(d, info, rotation());
+                if (f == null || !running || sink.stream(f)) return;
+                long now = System.currentTimeMillis();
+                if (now - keyAskedAt < 1000 || encoder == null) return;
+                keyAskedAt = now;
+                encoder.requestKeyframe();
+            }
+            @Override public void failed(Exception e) { noH264 = true; }
+        });
     }
 
     private void toNv21(Image img, int w, int h) {
@@ -164,6 +208,7 @@ final class CameraCapture {
         running = false;
         tilt.disable();
         handler.post(() -> {
+            if (encoder != null) encoder.close();
             if (device != null) device.close();
             reader.close();
             thread.quitSafely();

@@ -9,14 +9,17 @@ import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Satu koneksi WebSocket (RFC 6455), dipakai di sisi server maupun klien.
- * Video memakai aturan "frame terbaru menang" per sumber supaya jeda tidak menumpuk di jaringan lambat.
+ * JPEG memakai aturan "frame terbaru menang" per sumber supaya jeda tidak menumpuk di jaringan lambat.
+ * H.264 harus utuh berurutan, jadi saat tertinggal antreannya dibuang dan dilanjutkan dari keyframe.
  */
 public final class WsConn {
     public interface Listener {
@@ -27,6 +30,7 @@ public final class WsConn {
 
     private static final int MAX_MESSAGE = 6 * 1024 * 1024;
     private static final int MAX_TEXT_QUEUE = 300, MAX_AUDIO_QUEUE = 15;
+    private static final int MAX_STREAM_QUEUE = 75, SKIP_STREAM_QUEUE = 12;
     private static final int PING_MS = 4000, DEAD_MS = 15000;
 
     public final Socket socket;
@@ -36,6 +40,9 @@ public final class WsConn {
     private final ArrayDeque<String> texts = new ArrayDeque<>();
     private final ArrayDeque<byte[]> audio = new ArrayDeque<>();
     private final Map<Integer, byte[]> video = new LinkedHashMap<>();
+    private final Map<Integer, ArrayDeque<byte[]>> streams = new LinkedHashMap<>();
+    /** Aliran yang sudah menerima keyframe dan belum terputus. */
+    private final Set<Integer> flowing = new HashSet<>();
     private byte[] pong;
     private boolean writingVideo, closed, closeAfterFlush;
 
@@ -76,11 +83,54 @@ public final class WsConn {
     public synchronized void sendVideo(int key, byte[] b) {
         if (closed || closeAfterFlush) return;
         video.put(key, b);
+        streams.remove(key);
+        flowing.remove(key);
         notifyAll();
     }
 
+    /** @return false bila frame tidak bisa dipakai: penerima butuh keyframe dulu */
+    public synchronized boolean sendStream(int key, byte[] b, boolean keyframe) {
+        if (closed || closeAfterFlush) return false;
+        ArrayDeque<byte[]> q = streams.get(key);
+        if (q == null) streams.put(key, q = new ArrayDeque<>());
+        if (keyframe) {
+            if (q.size() > SKIP_STREAM_QUEUE) q.clear(); // tertinggal: lompat ke gambar terbaru
+            flowing.add(key);
+        } else if (q.size() >= MAX_STREAM_QUEUE) {
+            q.clear();
+            flowing.remove(key);
+        }
+        if (!flowing.contains(key)) return false;
+        video.remove(key);
+        q.add(b);
+        notifyAll();
+        return true;
+    }
+
+    /** Hentikan aliran; sendStream berikutnya harus mulai dari keyframe. */
+    public synchronized void endStream(int key) {
+        streams.remove(key);
+        flowing.remove(key);
+    }
+
+    private byte[] nextStream() {
+        for (Iterator<Map.Entry<Integer, ArrayDeque<byte[]>>> it = streams.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<Integer, ArrayDeque<byte[]>> e = it.next();
+            byte[] b = e.getValue().poll();
+            if (b == null) continue;
+            if (streams.size() > 1) { it.remove(); streams.put(e.getKey(), e.getValue()); } // bergiliran
+            return b;
+        }
+        return null;
+    }
+
     public synchronized boolean videoIdle() {
-        return !closed && video.isEmpty() && !writingVideo;
+        return !closed && video.isEmpty() && !writingVideo && streamsEmpty();
+    }
+
+    private boolean streamsEmpty() {
+        for (ArrayDeque<byte[]> q : streams.values()) if (!q.isEmpty()) return false;
+        return true;
     }
 
     public synchronized void close() {
@@ -163,6 +213,7 @@ public final class WsConn {
                             isVideo = writingVideo = true;
                             break;
                         }
+                        if ((data = nextStream()) != null) { op = 2; isVideo = writingVideo = true; break; }
                         wait(wait);
                     }
                 }

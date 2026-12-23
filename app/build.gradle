@@ -7,8 +7,26 @@ android {
         applicationId 'id.liveswitcher'
         minSdk 26
         targetSdk 34
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '2.0'
+    }
+    signingConfigs {
+        tetap {
+            // file kuncinya dari GitHub Secrets; kata sandi ini hanya formalitas format PKCS12
+            def key = System.getenv('KEYSTORE_FILE')
+            if (key) {
+                storeFile file(key)
+                storeType 'pkcs12'
+                storePassword 'liveswitcher'
+                keyAlias 'liveswitcher'
+                keyPassword 'liveswitcher'
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig System.getenv('KEYSTORE_FILE') ? signingConfigs.tetap : signingConfigs.debug
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_11

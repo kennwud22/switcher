@@ -152,6 +152,12 @@ public final class HttpServer {
             case "/": file = "viewer.html"; break;
             case "/control": file = "control.html"; break;
             case "/player.js": file = "player.js"; break;
+            case "/logo": {
+                byte[] logo = hub.logo();
+                if (logo == null) reply(s, "404 Not Found", "text/plain", new byte[0]);
+                else reply(s, "200 OK", "image/png", logo);
+                return;
+            }
             default: reply(s, "404 Not Found", "text/plain", new byte[0]); return;
         }
         ByteArrayOutputStream b = new ByteArrayOutputStream();

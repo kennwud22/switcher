@@ -61,6 +61,7 @@ public final class StreamService extends Service {
     private WifiManager.WifiLock wifi;
     private WifiManager.MulticastLock multicast;
     private PowerManager.WakeLock wake;
+    private Recorder recorder;
     private Quality applied = Quality.mid;
     private String pin = "";
 
@@ -129,7 +130,10 @@ public final class StreamService extends Service {
             pin = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1000000));
             p.edit().putString("pin", pin).apply();
         }
-        hub = new Hub(pin, Build.MODEL, () -> main.post(this::applyQuality));
+        hub = new Hub(pin, Build.MODEL, getFilesDir(), new Hub.Events() {
+            @Override public void localChanged() { main.post(StreamService.this::applyQuality); }
+            @Override public void record(boolean start, boolean portrait) { main.post(() -> StreamService.this.record(start, portrait)); }
+        });
         http = new HttpServer(8080, hub, name -> getAssets().open("web/" + name));
         sink = hub.localSink();
         try {
@@ -173,13 +177,30 @@ public final class StreamService extends Service {
     }
 
     private void applyQuality() {
-        if (sink == null || applied == sink.quality()) return;
-        applied = sink.quality();
+        if (sink == null) return;
         if (screen != null) screen.refresh();
+        if (applied == sink.quality()) return;
+        applied = sink.quality();
         if (camera != null) {
             camera.stop();
             camera = null;
             try { openCamera(); } catch (CameraAccessException | RuntimeException e) { cameraFailed(e.getMessage()); }
+        }
+    }
+
+    private void record(boolean start, boolean portrait) {
+        if (hub == null) return;
+        if (!start) { if (recorder != null) recorder.stop(); return; }
+        if (recorder != null) return;
+        Hub h = hub;
+        try {
+            recorder = new Recorder(this, h, sink.quality(), portrait, note -> {
+                h.setRecording(0, note, null);
+                main.post(() -> recorder = null);
+            });
+            h.setRecording(System.currentTimeMillis(), "", recorder);
+        } catch (IOException | RuntimeException e) {
+            h.setRecording(0, e.getMessage() == null ? e.toString() : e.getMessage(), null);
         }
     }
 
@@ -303,6 +324,10 @@ public final class StreamService extends Service {
 
     @Override public void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        if (recorder != null) {
+            recorder.stop();
+            recorder.join(4000);
+        }
         stopVideo();
         stopAudio();
         dropProjection();

@@ -5,7 +5,10 @@ import java.util.Map;
 
 /** Mencampur audio dari beberapa sumber menjadi satu aliran mono, 20 ms per potong. */
 final class AudioMixer {
-    interface Out { void mixed(byte[] frame); }
+    interface Out {
+        /** Dipanggil setiap 20 ms; null bila hening. */
+        void mixed(byte[] frame);
+    }
 
     private static final int CAP = Sink.SAMPLE_RATE / 2;
     private static final int START = Sink.SAMPLES * 3, MAX = Sink.SAMPLES * 15, TRIM = Sink.SAMPLES * 4;
@@ -110,8 +113,7 @@ final class AudioMixer {
             else if (d > 0) {
                 try { Thread.sleep(d / 1000000, (int) (d % 1000000)); } catch (InterruptedException e) { return; }
             }
-            byte[] f = mix();
-            if (f != null) out.mixed(f);
+            out.mixed(mix());
         }
     }
 }
