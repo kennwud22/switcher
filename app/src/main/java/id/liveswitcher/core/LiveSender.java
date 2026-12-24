@@ -118,8 +118,7 @@ public final class LiveSender {
                 running = false;
                 return;
             } catch (IOException | RuntimeException e) {
-                why = e instanceof java.net.UnknownHostException ? "Server siaran tidak ditemukan. Cek internet HP server."
-                        : e.getMessage() == null ? e.toString() : e.getMessage();
+                why = explain(e);
             } finally {
                 Rtmp r = rtmp;
                 synchronized (queue) { rtmp = null; queue.clear(); }
@@ -130,6 +129,15 @@ public final class LiveSender {
             int s = WAIT[Math.min(tries++, WAIT.length - 1)];
             try { Thread.sleep(s * 1000L); } catch (InterruptedException e) { return; }
         }
+    }
+
+    private static String explain(Exception e) {
+        if (e instanceof java.net.UnknownHostException) return "Server siaran tidak ditemukan. Cek alamat dan internet HP server.";
+        if (e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException || e instanceof java.net.SocketTimeoutException)
+            return "Server siaran tidak menjawab. Cek alamat dan internet HP server.";
+        if (e instanceof javax.net.ssl.SSLException) return "Sambungan aman ke server siaran gagal.";
+        if (e instanceof java.io.EOFException || e instanceof java.net.SocketException) return "Server siaran memutus sambungan. Cek kunci siaran dan internet.";
+        return e.getMessage() == null ? e.toString() : e.getMessage();
     }
 
     private String pump(Rtmp r) throws IOException {
