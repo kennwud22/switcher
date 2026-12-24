@@ -187,6 +187,7 @@ final class Rtmp {
     }
 
     private void command(int stream, Object... v) throws IOException {
+        System.out.println("-> "+v[0]);
         write(CS_COMMAND, T_COMMAND, stream, 0, amf(v));
         out.flush();
     }
@@ -273,8 +274,9 @@ final class Rtmp {
             write(CS_CONTROL, T_USER, 0, 0, p);
             out.flush();
         }
+        System.out.println("<- jenis "+m.type+" "+m.body.length);
         if (m.type != T_COMMAND) return null;
-        List<Object> v = parse(m.body);
+        List<Object> v = parse(m.body);System.out.println("   "+v);
         if (v.isEmpty()) return null;
         if ("onStatus".equals(v.get(0))) for (Object o : v) if (o instanceof Map) {
             Object level = ((Map<?, ?>) o).get("level");
