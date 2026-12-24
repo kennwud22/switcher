@@ -8,18 +8,21 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.hardware.camera2.CameraAccessException;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.net.wifi.WifiManager;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 
+import java.io.File;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -61,7 +64,10 @@ public final class StreamService extends Service {
     private WifiManager.WifiLock wifi;
     private WifiManager.MulticastLock multicast;
     private PowerManager.WakeLock wake;
-    private Recorder recorder;
+    private ProgramEncoder engine;
+    private Mp4Output recording;
+    private LiveOutput live;
+    private FilePlayer player;
     private Quality applied = Quality.mid;
     private String pin = "";
 
@@ -73,7 +79,7 @@ public final class StreamService extends Service {
     boolean isServer() { return hub != null; }
     DeviceLink link() { return link; }
     String controlUrl() { return "http://127.0.0.1:" + http.port() + "/control#pin=" + pin; }
-    byte[] preview() { return camera == null ? null : camera.last; }
+    byte[] preview() { return camera == null ? null : camera.last(); }
     boolean live() { return sink != null && sink.live(); }
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -133,6 +139,9 @@ public final class StreamService extends Service {
         hub = new Hub(pin, Build.MODEL, getFilesDir(), new Hub.Events() {
             @Override public void localChanged() { main.post(StreamService.this::applyQuality); }
             @Override public void record(boolean start, boolean portrait) { main.post(() -> StreamService.this.record(start, portrait)); }
+            @Override public void live(boolean start, boolean portrait) { main.post(() -> StreamService.this.live(start, portrait)); }
+            @Override public void camera(String what, String value) { main.post(() -> cameraCommand(what, value)); }
+            @Override public void media(String what, File file, boolean loop) { main.post(() -> StreamService.this.media(what, file, loop)); }
         });
         http = new HttpServer(8080, hub, name -> getAssets().open("web/" + name));
         sink = hub.localSink();
@@ -142,6 +151,7 @@ public final class StreamService extends Service {
             error = "Pencarian otomatis tidak aktif, perangkat perlu mengetik alamat server.";
         }
         main.post(this::refreshUrls);
+        main.post(this::reportHealth);
     }
 
     /** Alamat bisa berubah saat pindah WiFi atau hotspot dinyalakan. */
@@ -161,8 +171,12 @@ public final class StreamService extends Service {
             p.edit().putString("uuid", uuid).apply();
         }
         link = new DeviceLink(i.getStringExtra("host"), i.getIntExtra("port", 8080), i.getStringExtra("pin"), uuid,
-                i.getStringExtra("name"), () -> main.post(this::linkChanged));
+                i.getStringExtra("name"), new DeviceLink.Events() {
+            @Override public void changed() { main.post(StreamService.this::linkChanged); }
+            @Override public void camera(String what, String value) { main.post(() -> cameraCommand(what, value)); }
+        });
         sink = link;
+        main.post(this::reportHealth);
     }
 
     private void linkChanged() {
@@ -179,29 +193,176 @@ public final class StreamService extends Service {
     private void applyQuality() {
         if (sink == null) return;
         if (screen != null) screen.refresh();
+        if (player != null) player.refresh();
         if (applied == sink.quality()) return;
         applied = sink.quality();
         if (camera != null) {
             camera.stop();
             camera = null;
-            try { openCamera(); } catch (CameraAccessException | RuntimeException e) { cameraFailed(e.getMessage()); }
+            try {
+                openCamera();
+                sink.camera(camera.state());
+            } catch (CameraAccessException | RuntimeException e) {
+                cameraFailed(e.getMessage());
+            }
         }
     }
 
+    // ---- rekam dan siaran internet ----
+
+    /** Dipakai bersama; bentuk dan kualitas mengikuti yang pertama dinyalakan. */
+    private ProgramEncoder engine(boolean portrait) throws IOException {
+        if (engine == null) {
+            engine = new ProgramEncoder(hub, sink.quality(), portrait);
+            hub.setTap(engine);
+        }
+        return engine;
+    }
+
+    /** Lepaskan satu tujuan; encoder ikut berhenti bila tidak ada tujuan lain. then dijalankan di latar belakang. */
+    private Thread release(ProgramEncoder.Output o, Runnable then) {
+        ProgramEncoder e = engine;
+        boolean last = recording == null && live == null;
+        if (last) {
+            engine = null;
+            hub.setTap(null);
+        }
+        Thread t = new Thread(() -> {
+            if (e != null) {
+                if (last) e.finish();
+                else try { Thread.sleep(400); } catch (InterruptedException ignored) { } // sisa frame di encoder
+                e.remove(o);
+            }
+            then.run();
+        }, "pgm-release");
+        t.start();
+        return t;
+    }
+
+    private static String message(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
+
     private void record(boolean start, boolean portrait) {
         if (hub == null) return;
-        if (!start) { if (recorder != null) recorder.stop(); return; }
-        if (recorder != null) return;
         Hub h = hub;
+        if (!start) { stopRecording(); return; }
+        if (recording != null) return;
+        Mp4Output o = null;
         try {
-            recorder = new Recorder(this, h, sink.quality(), portrait, note -> {
-                h.setRecording(0, note, null);
-                main.post(() -> recorder = null);
-            });
-            h.setRecording(System.currentTimeMillis(), "", recorder);
+            ProgramEncoder e = engine(portrait);
+            o = recording = new Mp4Output(this, () -> main.post(this::stopRecording));
+            h.setRecording(System.currentTimeMillis(), "");
+            e.add(o);
         } catch (IOException | RuntimeException e) {
-            h.setRecording(0, e.getMessage() == null ? e.toString() : e.getMessage(), null);
+            recording = null;
+            h.setRecording(0, message(e));
+            release(o, () -> { });
         }
+    }
+
+    private Thread stopRecording() {
+        Mp4Output o = recording;
+        if (o == null || hub == null) return null;
+        recording = null;
+        Hub h = hub;
+        return release(o, () -> h.setRecording(0, o.close()));
+    }
+
+    private void live(boolean start, boolean portrait) {
+        if (hub == null) return;
+        Hub h = hub;
+        if (!start) { stopLive(""); return; }
+        if (live != null) return;
+        String[] t = h.liveTarget();
+        LiveOutput[] o = new LiveOutput[1];
+        o[0] = new LiveOutput(t[0], t[1], (state, note) -> main.post(() -> {
+            if (live != o[0]) return;
+            if (state.equals("failed")) stopLive(note);
+            else h.setLive(state, note);
+        }));
+        try {
+            ProgramEncoder e = engine(portrait);
+            live = o[0];
+            h.setLive("connecting", "");
+            e.add(o[0]);
+        } catch (IOException | RuntimeException e) {
+            live = null;
+            h.setLive("off", message(e));
+            release(o[0], () -> { });
+        }
+    }
+
+    private void stopLive(String note) {
+        LiveOutput o = live;
+        if (o == null) return;
+        live = null;
+        o.close();
+        hub.setLive("off", note);
+        release(o, () -> { });
+    }
+
+    // ---- galeri ----
+
+    private void media(String what, File file, boolean loop) {
+        if (hub == null) return;
+        if (what.equals("play")) {
+            if (player != null) player.stop();
+            Hub h = hub;
+            FilePlayer[] self = new FilePlayer[1];
+            self[0] = new FilePlayer(file, loop, h.mediaSink(), new FilePlayer.Events() {
+                @Override public void position(int at, int length, boolean paused) { if (player == null || player == self[0]) h.setMediaPosition(at, length, paused); }
+                @Override public void failed(String why) { error = why; }
+            });
+            player = self[0];
+            return;
+        }
+        if (player == null) return;
+        switch (what) {
+            case "pause": player.pause(true); break;
+            case "resume": player.pause(false); break;
+            case "loop": player.loop(loop); break;
+            default:
+                player.stop();
+                player = null;
+        }
+    }
+
+    // ---- kendali kamera dan kesehatan HP ----
+
+    private void cameraCommand(String what, String value) {
+        if (camera == null) return;
+        try {
+            switch (what) {
+                case "facing":
+                    if (value.equals(videoKind) || !value.matches("back|front")) return;
+                    camera.stop();
+                    camera = null;
+                    videoKind = value;
+                    openCamera();
+                    break;
+                case "zoom": camera.zoom(Integer.parseInt(value)); break;
+                case "torch": camera.torch(value.equals("1")); break;
+                default: return;
+            }
+            sink.camera(camera.state());
+        } catch (CameraAccessException | RuntimeException e) {
+            cameraFailed(e.getMessage());
+        }
+    }
+
+    private void reportHealth() {
+        if (sink == null) return;
+        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        int level = -1, plugged = 0, temp = 0;
+        if (b != null) {
+            int scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / Math.max(1, scale);
+            plugged = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0 ? 1 : 0;
+            temp = b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
+        }
+        @SuppressWarnings("deprecation") int rssi = ((WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE)).getConnectionInfo().getRssi();
+        if (rssi < -110) rssi = 0; // tidak tersambung WiFi, misalnya sedang menjadi hotspot
+        sink.info(level + " " + plugged + " " + temp + " " + (rssi / 4 * 4)); // dibulatkan supaya panel tidak terus berubah
+        main.postDelayed(this::reportHealth, 5000);
     }
 
     // ---- sumber ----
@@ -294,6 +455,7 @@ public final class StreamService extends Service {
 
     private void changed() {
         if (sink != null) sink.source(videoKind.equals("back") || videoKind.equals("front") ? "camera" : videoKind, audioKind);
+        if (sink != null) sink.camera(camera == null ? "-" : camera.state());
         try {
             foreground(videoKind, audioKind);
         } catch (RuntimeException e) {
@@ -324,10 +486,12 @@ public final class StreamService extends Service {
 
     @Override public void onDestroy() {
         main.removeCallbacksAndMessages(null);
-        if (recorder != null) {
-            recorder.stop();
-            recorder.join(4000);
+        if (hub != null) {
+            stopLive("");
+            Thread t = stopRecording();
+            try { if (t != null) t.join(4000); } catch (InterruptedException ignored) { } // filenya harus tertutup utuh
         }
+        if (player != null) player.stop();
         stopVideo();
         stopAudio();
         dropProjection();

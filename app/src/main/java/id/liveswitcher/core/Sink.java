@@ -34,6 +34,12 @@ public interface Sink {
 
     boolean live();
 
-    /** video: none|screen|camera, audio: none|mic|internal */
+    /** video: none|screen|camera|file, audio: none|mic|internal|file */
     void source(String video, String audio);
+
+    /** Keadaan kamera: "back|front zoom maksZoom adaSenter senter" (zoom dalam persen), atau "-" bila kamera mati. */
+    void camera(String state);
+
+    /** Kesehatan HP: "baterai mengisi suhuX10 rssi". */
+    void info(String info);
 }

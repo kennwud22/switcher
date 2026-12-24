@@ -32,7 +32,7 @@ final class H264Encoder extends MediaCodec.Callback {
     private final Handler handler;
     private final ArrayDeque<Integer> free = new ArrayDeque<>();
     private final int inputSize;
-    private byte[] srcRow, dstRow;
+    private byte[] dstRow;
     private final CountDownLatch ended = new CountDownLatch(1);
     private boolean closed;
     /** null bila masukannya gambar. */
@@ -96,30 +96,29 @@ final class H264Encoder extends MediaCodec.Callback {
     }
 
     /** Hanya untuk masukan gambar. Frame dilewati bila encoder masih sibuk. */
-    void encode(Image src, int w, int h) {
+    void encode(byte[] nv21, int w, int h) {
         Integer i = closed ? null : free.poll();
         if (i == null) return;
         Image dst = codec.getInputImage(i);
         if (dst == null) throw new IllegalStateException("Encoder tidak menerima gambar YUV");
-        Image.Plane[] a = src.getPlanes(), b = dst.getPlanes();
-        for (int p = 0; p < 3; p++) copy(a[p], b[p], p == 0 ? w : w / 2, p == 0 ? h : h / 2);
+        Image.Plane[] p = dst.getPlanes();
+        put(nv21, 0, 1, w, w, h, p[0]);
+        put(nv21, w * h + 1, 2, w, w / 2, h / 2, p[1]);
+        put(nv21, w * h, 2, w, w / 2, h / 2, p[2]);
         codec.queueInputBuffer(i, 0, inputSize, System.nanoTime() / 1000, 0);
     }
 
-    private void copy(Image.Plane from, Image.Plane to, int w, int h) {
-        ByteBuffer a = from.getBuffer(), b = to.getBuffer();
-        int as = from.getPixelStride(), bs = to.getPixelStride(), an = (w - 1) * as + 1, bn = (w - 1) * bs + 1;
-        if (srcRow == null || srcRow.length < an) srcRow = new byte[an];
-        if (dstRow == null || dstRow.length < bn) dstRow = new byte[bn];
+    private void put(byte[] src, int from, int step, int stride, int w, int h, Image.Plane to) {
+        ByteBuffer b = to.getBuffer();
+        int bs = to.getPixelStride(), n = (w - 1) * bs + 1;
+        if (dstRow == null || dstRow.length < n) dstRow = new byte[n];
         for (int y = 0; y < h; y++) {
-            a.position(y * from.getRowStride());
-            a.get(srcRow, 0, an);
             int at = y * to.getRowStride();
             b.position(at);
-            if (as == 1 && bs == 1) { b.put(srcRow, 0, w); continue; }
-            if (bs > 1) { b.get(dstRow, 0, bn); b.position(at); } // jangan menimpa kanal di sela-selanya
-            for (int x = 0, i = 0, o = 0; x < w; x++, i += as, o += bs) dstRow[o] = srcRow[i];
-            b.put(dstRow, 0, bn);
+            if (step == 1 && bs == 1) { b.put(src, from + y * stride, w); continue; }
+            if (bs > 1) { b.get(dstRow, 0, n); b.position(at); } // jangan menimpa kanal di sela-selanya
+            for (int x = 0, i = from + y * stride, o = 0; x < w; x++, i += step, o += bs) dstRow[o] = src[i];
+            b.put(dstRow, 0, n);
         }
     }
 

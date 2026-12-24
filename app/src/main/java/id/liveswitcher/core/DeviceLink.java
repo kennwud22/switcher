@@ -15,7 +15,11 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class DeviceLink implements Sink, WsConn.Listener {
     public enum State { CONNECTING, CONNECTED, BAD_PIN, LOCKED, FULL, KICKED }
 
-    public interface Events { void changed(); }
+    public interface Events {
+        void changed();
+        /** Operator mengatur kamera: facing back|front, zoom persen, torch 0|1. */
+        void camera(String what, String value);
+    }
 
     private final String host, pin, uuid, name;
     private final int port;
@@ -25,7 +29,7 @@ public final class DeviceLink implements Sink, WsConn.Listener {
     private volatile Quality quality = Quality.mid;
     private volatile State state = State.CONNECTING;
     private volatile int number;
-    private volatile String video = "none", audio = "none";
+    private volatile String video = "none", audio = "none", camera = "-";
 
     public DeviceLink(String host, int port, String pin, String uuid, String name, Events events) {
         this.host = host;
@@ -93,6 +97,7 @@ public final class DeviceLink implements Sink, WsConn.Listener {
                 synchronized (this) { // jangan sampai menimpa pilihan yang baru dibuat di source()
                     state = State.CONNECTED;
                     c.sendText("src " + video + " " + audio);
+                    c.sendText("camstate " + camera);
                 }
                 break;
             case "set":
@@ -102,6 +107,7 @@ public final class DeviceLink implements Sink, WsConn.Listener {
                 h264 = a.length > 4 && a[4].equals("h264");
                 break;
             case "err": fatal(a[1].equals("pin") ? State.BAD_PIN : a[1].equals("lock") ? State.LOCKED : State.FULL); return;
+            case "cam": events.camera(a[1], a[2]); return;
             case "kick": fatal(State.KICKED); return;
             default: return;
         }
@@ -141,6 +147,17 @@ public final class DeviceLink implements Sink, WsConn.Listener {
 
     @Override public Quality quality() { return quality; }
     @Override public boolean live() { return live; }
+
+    @Override public synchronized void camera(String s) {
+        camera = s;
+        WsConn c = conn;
+        if (c != null && state == State.CONNECTED) c.sendText("camstate " + s);
+    }
+
+    @Override public void info(String s) {
+        WsConn c = conn;
+        if (c != null && state == State.CONNECTED) c.sendText("info " + s);
+    }
 
     @Override public synchronized void source(String v, String a) {
         video = v;

@@ -168,10 +168,14 @@ class Stream {
 
 /** Menyusun gambar semua sumber yang tayang ke satu canvas. */
 class Player {
-  constructor(canvas) {
+  /** main: Player lain yang gambarnya dipakai bersama, untuk pratinjau. */
+  constructor(canvas, main) {
     this.canvas = canvas;
+    this.main = main || null;
+    this.twin = null;
+    if (main) main.twin = this;
     this.ctx = canvas.getContext('2d', { alpha: false });
-    this.frames = new Map();   // id -> {bmp, rot, w, h, close}
+    this.frames = main ? main.frames : new Map();   // id -> {bmp, rot, w, h, close}
     this.streams = new Map();  // id -> Stream
     this.logo = null; this.logoV = 0;
     this.waiting = new Map();  // id -> buffer terbaru yang belum didekode
@@ -199,6 +203,9 @@ class Player {
       this.fadeFrom = performance.now();
     }
     this.state = s;
+    this.clockAt = performance.now();
+    if (s.ticker !== this.tickerText) { this.tickerText = s.ticker; this.tickerFrom = performance.now(); }
+    if (this.main) return this.paint();
     if (s.logo && s.logo !== this.logoV) {
       const i = new Image();
       i.onload = () => { this.logo = i; this.paint(); };
@@ -260,6 +267,7 @@ class Player {
   shown(id) {
     if (this.onframe) this.onframe(id);
     if (this.state.slots.includes(id)) this.paint();
+    if (this.twin && this.twin.state.slots.includes(id)) this.twin.paint();
   }
   async decode(id) {
     this.busy.add(id);
@@ -304,7 +312,7 @@ class Player {
     if (layout === 'pip') {
       const f = this.frames.get(slots[1]), [fw, fh] = f ? Player.size(f) : [16, 9];
       const k = Math.min(W * .3 / fw, H * .38 / fh), m = Math.min(W, H) * .035;
-      return [[0, 0, W, H], [W - m - fw * k, H - m - fh * k, fw * k, fh * k]];
+      return [[0, 0, W, H], [W - m - fw * k, H - m - fh * k - this.band(W, H), fw * k, fh * k]];
     }
     return [[0, 0, W, H]];
   }
@@ -336,26 +344,61 @@ class Player {
   }
   /** Teks dan logo. Ukuran dan letaknya sama dengan ProgramPainter di Android, supaya rekaman tampak sama. */
   overlay(c, W, H) {
-    const s = this.state, u = Math.min(W, H), m = u * .04;
-    if (s.logoOn && this.logo) {
-      const k = Math.min(W * .2 / this.logo.width, H * .16 / this.logo.height), w = this.logo.width * k, h = this.logo.height * k;
-      c.drawImage(this.logo, s.logoPos[1] === 'l' ? m : W - m - w, s.logoPos[0] === 't' ? m : H - m - h, w, h);
+    const s = this.state, u = Math.min(W, H), m = u * .04, band = this.band(W, H), logo = this.logo || (this.main && this.main.logo);
+    c.textBaseline = 'middle';
+    let top = 0;
+    if (s.scoreOn) top = m + this.board(c, W, H, m, u);
+    if (band) {
+      const px = u * .05;
+      c.font = '600 ' + px + 'px sans-serif';
+      c.textAlign = 'left';
+      c.fillStyle = 'rgba(0,0,0,.82)';
+      c.fillRect(0, H - band, W, band);
+      c.fillStyle = '#fff';
+      const run = W + c.measureText(s.ticker).width, x = W - (performance.now() - this.tickerFrom) / 1000 * u * .16 % run;
+      c.fillText(s.ticker, x, H - band / 2);
+      this.paint();
+    }
+    if (s.logoOn && logo) {
+      const k = Math.min(W * .2 / logo.width, H * .16 / logo.height), w = logo.width * k, h = logo.height * k;
+      c.drawImage(logo, s.logoPos[1] === 'l' ? m : W - m - w, s.logoPos[0] === 't' ? m : H - m - h - band, w, h);
     }
     if (s.textOn && s.text) {
       let px = u * .06;
       c.textAlign = 'left';
-      c.textBaseline = 'middle';
       const font = () => { c.font = '600 ' + px + 'px sans-serif'; return c.measureText(s.text).width; };
       let tw = font();
       const room = W - 2 * m - px * 1.4;
       if (tw > room) { px *= room / tw; tw = font(); }
-      const h = px * 1.8, y = s.textPos === 'top' ? m : H - m - h;
+      const h = px * 1.8, y = s.textPos === 'top' ? top + m : H - m - h - band;
       c.fillStyle = 'rgba(0,0,0,.72)';
       c.fillRect(m, y, tw + px * 1.4, h);
       c.fillStyle = '#fff';
       c.fillText(s.text, m + px * .7, y + h / 2);
-      c.textBaseline = 'alphabetic';
     }
+    c.textBaseline = 'alphabetic';
+  }
+  /** Tinggi pita teks berjalan di bawah. */
+  band(W, H) { return this.state.tickerOn && this.state.ticker ? Math.min(W, H) * .085 : 0; }
+  /** Papan skor di tengah atas. @return tingginya */
+  board(c, W, H, m, u) {
+    const s = this.state, sec = Math.floor((s.clock + (s.clockRun ? performance.now() - this.clockAt : 0)) / 1000);
+    const parts = [[s.teamA, '#14171c'], [String(s.pointA), '#b3201c'], [String(s.pointB), '#b3201c'], [s.teamB, '#14171c'],
+      [Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), '#3a414a']];
+    let px = u * .05;
+    const widths = () => { c.font = '600 ' + px + 'px sans-serif'; return parts.map(p => Math.max(px * 1.8, c.measureText(p[0]).width + px * 1.1)); };
+    let w = widths(), sum = w.reduce((a, b) => a + b, 0);
+    if (sum > W - 2 * m) { px *= (W - 2 * m) / sum; w = widths(); sum = w.reduce((a, b) => a + b, 0); }
+    const h = px * 1.7;
+    let x = (W - sum) / 2;
+    c.textAlign = 'center';
+    parts.forEach((p, i) => {
+      c.fillStyle = p[1]; c.fillRect(x, m, w[i], h);
+      c.fillStyle = '#fff'; c.fillText(p[0], x + w[i] / 2, m + h / 2);
+      x += w[i];
+    });
+    if (s.clockRun && !this.clockTimer) this.clockTimer = setTimeout(() => { this.clockTimer = 0; this.paint(); }, 250);
+    return h;
   }
 }
 

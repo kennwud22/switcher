@@ -21,6 +21,8 @@ final class ProgramPainter {
     private Map<byte[], Bitmap> decoded = new IdentityHashMap<>();
     private byte[] logoData;
     private Bitmap logo;
+    private String ticker = "";
+    private long tickerFrom;
 
     ProgramPainter() { type.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)); }
 
@@ -79,7 +81,7 @@ final class ProgramPainter {
                 Bitmap b = p.frames[1] == null ? null : decoded.get(p.frames[1]);
                 float[] s = b == null ? new float[]{16, 9} : size(b, p.frames[1][2] & 3);
                 float k = Math.min(w * .3f / s[0], h * .38f / s[1]), m = Math.min(w, h) * .035f;
-                return new RectF[]{new RectF(0, 0, w, h), new RectF(w - m - s[0] * k, h - m - s[1] * k, w - m, h - m)};
+                return new RectF[]{new RectF(0, 0, w, h), new RectF(w - m - s[0] * k, h - m - s[1] * k - band(w, h, p), w - m, h - m - band(w, h, p))};
             }
             default:
                 return new RectF[]{new RectF(0, 0, w, h)};
@@ -87,14 +89,23 @@ final class ProgramPainter {
     }
 
     private void overlay(Canvas c, float w, float h, Hub.Program p) {
-        float u = Math.min(w, h), m = u * .04f;
+        float u = Math.min(w, h), m = u * .04f, band = band(w, h, p), top = 0;
+        if (p.score) top = m + board(c, w, m, u, p);
+        if (band > 0) {
+            if (!p.ticker.equals(ticker)) { ticker = p.ticker; tickerFrom = System.currentTimeMillis(); }
+            type.setTextSize(u * .05f);
+            fill.setColor(0xD1000000);
+            c.drawRect(0, h - band, w, h, fill);
+            float run = w + type.measureText(ticker), x = w - (System.currentTimeMillis() - tickerFrom) / 1000f * u * .16f % run;
+            label(c, ticker, x, h - band / 2);
+        } else ticker = "";
         if (p.logo != logoData) {
             logoData = p.logo;
             logo = logoData == null ? null : BitmapFactory.decodeByteArray(logoData, 0, logoData.length);
         }
         if (logo != null) {
             float k = Math.min(w * .2f / logo.getWidth(), h * .16f / logo.getHeight()), lw = logo.getWidth() * k, lh = logo.getHeight() * k;
-            float x = p.logoPos.charAt(1) == 'l' ? m : w - m - lw, y = p.logoPos.charAt(0) == 't' ? m : h - m - lh;
+            float x = p.logoPos.charAt(1) == 'l' ? m : w - m - lw, y = p.logoPos.charAt(0) == 't' ? m : h - m - lh - band;
             c.drawBitmap(logo, null, new RectF(x, y, x + lw, y + lh), image);
         }
         if (p.text.isEmpty()) return;
@@ -106,10 +117,38 @@ final class ProgramPainter {
             type.setTextSize(px);
             tw = type.measureText(p.text);
         }
-        float bh = px * 1.8f, y = p.textPos.equals("top") ? m : h - m - bh;
+        float bh = px * 1.8f, y = p.textPos.equals("top") ? top + m : h - m - bh - band;
         fill.setColor(0xB8000000);
         c.drawRect(m, y, m + tw + px * 1.4f, y + bh, fill);
+        label(c, p.text, m + px * .7f, y + bh / 2);
+    }
+
+    private void label(Canvas c, String s, float x, float middle) {
         type.setColor(Color.WHITE);
-        c.drawText(p.text, m + px * .7f, y + bh / 2 - (type.ascent() + type.descent()) / 2, type);
+        c.drawText(s, x, middle - (type.ascent() + type.descent()) / 2, type);
+    }
+
+    private static float band(float w, float h, Hub.Program p) { return p.ticker.isEmpty() ? 0 : Math.min(w, h) * .085f; }
+
+    private float board(Canvas c, float w, float m, float u, Hub.Program p) {
+        String[] t = {p.teamA, String.valueOf(p.pointA), String.valueOf(p.pointB), p.teamB, p.clock / 60 + ":" + (p.clock % 60 < 10 ? "0" : "") + p.clock % 60};
+        int[] color = {0xFF14171C, 0xFFB3201C, 0xFFB3201C, 0xFF14171C, 0xFF3A414A};
+        float px = u * .05f, sum;
+        float[] s = new float[t.length];
+        while (true) {
+            type.setTextSize(px);
+            sum = 0;
+            for (int i = 0; i < t.length; i++) sum += s[i] = Math.max(px * 1.8f, type.measureText(t[i]) + px * 1.1f);
+            if (sum <= w - 2 * m + 1 || px < 2) break;
+            px *= (w - 2 * m) / sum;
+        }
+        float bh = px * 1.7f, x = (w - sum) / 2;
+        for (int i = 0; i < t.length; i++) {
+            fill.setColor(color[i]);
+            c.drawRect(x, m, x + s[i], m + bh, fill);
+            label(c, t[i], x + (s[i] - type.measureText(t[i])) / 2, m + bh / 2);
+            x += s[i];
+        }
+        return bh;
     }
 }

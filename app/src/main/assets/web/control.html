@@ -37,8 +37,23 @@ button,select{font:inherit;color:inherit;background:#2b3036;border:1px solid #48
 .vu{height:6px;background:#0d0e10;border-radius:3px;overflow:hidden;margin-top:5px}
 .vu i{display:block;height:100%;width:100%;background:var(--aud);transform-origin:left;transform:scaleX(0);transition:transform .15s linear}
 #addr{font:600 18px/1.35 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all}
+#next{width:100%;aspect-ratio:16/9;background:#000;display:block;border:3px solid #3f9d5b;border-radius:6px}
+#take{background:var(--air);border-color:var(--air);color:#fff;font-weight:600;flex:1 1 160px}
+details{background:var(--panel);border-radius:8px}
+summary{cursor:pointer;font-weight:600;padding:12px;min-height:44px;border-radius:8px}
+details>div{padding:0 12px 12px;display:grid;gap:10px}
+.in{flex:1 1 150px;min-width:0;font:inherit;color:inherit;background:#0d0e10;border:1px solid #48505a;border-radius:8px;padding:8px 12px;min-height:44px}
+.score{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;align-items:center}
+.score output{font:600 24px/1 ui-monospace,monospace;min-width:2.2ch;text-align:center}
+.file{display:flex;gap:8px;align-items:center}
+.file span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cam{display:grid;gap:8px}.cam+.cam{border-top:1px solid var(--line);padding-top:10px}
+.cam input{width:100%;accent-color:var(--aud);min-height:32px}
+progress{width:100%;accent-color:var(--aud)}
+#qr{width:min(100%,260px);background:#fff;border-radius:8px;justify-self:center}
+.warn{color:#ffb74d;font-size:13px}
 #rec{border-color:var(--air)}
-.row #rec[aria-pressed=true]{background:var(--air);border-color:var(--air);color:#fff;font-variant-numeric:tabular-nums}
+.row #rec[aria-pressed=true],.row #live[aria-pressed=true]{background:var(--air);border-color:var(--air);color:#fff;font-variant-numeric:tabular-nums}
 #text{flex:1 1 180px;min-width:0;font:inherit;color:inherit;background:#0d0e10;border:1px solid #48505a;border-radius:8px;padding:8px 12px;min-height:44px}
 section>.row+.row{margin-top:8px}
 .info{background:var(--panel);border-radius:8px;padding:12px;display:grid;gap:4px}
@@ -47,7 +62,7 @@ form input{font:600 26px/1 ui-monospace,monospace;letter-spacing:.25em;text-alig
 #err{color:#ff8a80;min-height:1.4em}
 #lost{background:#5b1a17;padding:8px 12px;text-align:center}
 @media(min-width:820px){main{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}.l,.r{display:grid;gap:18px}}
-@media(max-width:819px){.l,.r{display:contents}#o1{order:1}#o2{order:2}#o3{order:3}#o5{order:4}#o4{order:5}#o0{order:0}}
+@media(max-width:819px){.l,.r{display:contents}#o1{order:1}#o2{order:2}#o3{order:3}#o6{order:4}#o7{order:5}#o8{order:6}#o5{order:7}#o9{order:8}#o4{order:9}#o0{order:0}}
 </style></head><body>
 <div id="lost" role="status" hidden>Terputus dari server, menyambung ulang…</div>
 <form id="gate" hidden><label for="pin">PIN dari HP server</label>
@@ -56,8 +71,11 @@ form input{font:600 26px/1 ui-monospace,monospace;letter-spacing:.25em;text-alig
 <main id="app" hidden>
  <div class="l">
   <section id="o0"><canvas id="pgm" aria-label="Tayangan utama"></canvas>
+   <div id="stage" hidden style="margin-top:10px"><canvas id="next" aria-label="Pratinjau berikutnya"></canvas>
+    <div class="row" style="margin-top:8px"><button id="take">Tayangkan</button></div></div>
    <div class="row" style="margin-top:10px" id="layouts" role="group" aria-label="Tata letak"></div>
    <div class="row" style="margin-top:8px" id="slots" role="group" aria-label="Posisi yang diisi"></div>
+   <div class="row" style="margin-top:8px"><button id="staged" role="switch">Siapkan dulu sebelum tayang</button></div>
    <div class="row" style="margin-top:8px"><button id="rec">Rekam</button>
     <select id="shape" aria-label="Bentuk rekaman"><option value="landscape">Mendatar 16:9</option><option value="portrait">Tegak 9:16</option></select></div>
    <p class="dim" id="recnote" role="status" style="margin-top:6px"></p></section>
@@ -67,7 +85,22 @@ form input{font:600 26px/1 ui-monospace,monospace;letter-spacing:.25em;text-alig
   <section id="o2"><h2>Audio</h2><div id="audio"></div><p class="dim" id="noaudio">Belum ada sumber yang mengirim suara. Pilih mikrofon atau suara internal di perangkat.</p></section>
   <section id="o3" class="info"><p class="dim">Alamat untuk penonton</p><p id="addr"></p>
    <p class="dim">PIN untuk perangkat dan switcher</p><p id="pinv" style="font:600 18px ui-monospace,monospace;letter-spacing:.15em"></p>
-   <p id="viewers" class="dim"></p></section>
+   <p id="viewers" class="dim"></p>
+   <div class="row"><button id="qrv" aria-pressed="false">QR penonton</button><button id="qrd" aria-pressed="false">QR perangkat</button></div>
+   <canvas id="qr" hidden></canvas><p class="dim" id="qrnote" role="status"></p></section>
+  <details id="o6"><summary>Siaran ke internet</summary><div>
+   <label>Layanan <select id="svc"><option value="">Lainnya</option><option value="rtmps://a.rtmps.youtube.com/live2">YouTube</option><option value="rtmps://live-api-s.facebook.com:443/rtmp">Facebook</option></select></label>
+   <input id="liveurl" class="in" placeholder="Alamat server, rtmp://…" aria-label="Alamat server siaran" autocapitalize="off" autocomplete="off" spellcheck="false">
+   <input id="livekey" class="in" type="password" placeholder="Kunci siaran (stream key)" aria-label="Kunci siaran" autocomplete="off">
+   <div class="row"><button id="live">Mulai siaran</button></div>
+   <p class="dim" id="livenote" role="status"></p></div></details>
+  <details id="o7"><summary>Galeri</summary><div>
+   <div class="row"><button id="addfile">Tambah video atau gambar</button><button id="loop" role="switch">Ulangi terus</button></div>
+   <input id="mfile" type="file" accept="video/*,image/*" hidden><progress id="up" max="1" value="0" hidden></progress>
+   <p class="dim" id="medianote" role="status"></p><div id="files" style="display:grid;gap:8px"></div>
+   <div id="playing" class="row" hidden><button id="pause">Jeda</button><span class="dim" id="pos"></span></div></div></details>
+  <details id="o8"><summary>Kendali kamera</summary><div><div id="cams" style="display:grid;gap:10px"></div>
+   <p class="dim" id="nocam">Muncul saat server atau perangkat memakai kamera.</p></div></details>
   <section id="o5"><h2>Teks dan logo</h2>
    <div class="row"><input id="text" maxlength="100" placeholder="Judul atau nama pembicara" aria-label="Teks di layar">
     <button id="texton" role="switch">Tampilkan teks</button></div>
@@ -75,6 +108,12 @@ form input{font:600 26px/1 ui-monospace,monospace;letter-spacing:.25em;text-alig
    <div class="row"><button id="pick">Pilih logo</button><button id="logoon" role="switch">Tampilkan logo</button>
     <select id="logopos" aria-label="Letak logo"><option value="tr">Kanan atas</option><option value="tl">Kiri atas</option><option value="br">Kanan bawah</option><option value="bl">Kiri bawah</option></select></div>
    <input id="file" type="file" accept="image/*" hidden><p class="dim" id="logonote" role="status"></p></section>
+  <details id="o9"><summary>Papan skor dan teks berjalan</summary><div>
+   <div class="score"><input id="teama" class="in" maxlength="14" aria-label="Nama tim pertama"><button id="am" aria-label="Kurangi skor tim pertama">−</button><output id="pa"></output><button id="ap" aria-label="Tambah skor tim pertama">+</button></div>
+   <div class="score"><input id="teamb" class="in" maxlength="14" aria-label="Nama tim kedua"><button id="bm" aria-label="Kurangi skor tim kedua">−</button><output id="pb"></output><button id="bp" aria-label="Tambah skor tim kedua">+</button></div>
+   <div class="row"><button id="scoreon" role="switch">Tampilkan skor</button><button id="clock">Mulai waktu</button><button id="clock0">Nolkan waktu</button><button id="score0">Nolkan skor</button></div>
+   <input id="ticker" class="in" maxlength="300" placeholder="Pengumuman yang berjalan di bawah" aria-label="Teks berjalan">
+   <div class="row"><button id="tickeron" role="switch">Tampilkan teks berjalan</button></div></div></details>
   <section id="o4"><h2>Pengaturan</h2><div class="row">
    <label class="row">Kualitas <select id="quality"><option value="low">Hemat</option><option value="mid">Sedang</option><option value="high">Tinggi</option></select></label>
    <label class="row">Transisi <select id="trans"><option value="cut">Langsung</option><option value="fade">Memudar</option></select></label>
@@ -82,24 +121,26 @@ form input{font:600 26px/1 ui-monospace,monospace;letter-spacing:.25em;text-alig
    <button id="lock" role="switch"></button></div><p class="dim" id="codecnote" style="margin-top:6px"></p></section>
  </div>
 </main>
-<script src="/player.js"></script>
+<script src="/player.js"></script><script src="/qr.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const LAYOUTS = { full: 'Penuh', pip: 'Gambar kecil', split: 'Dua', grid: 'Empat' };
 const SLOT = { full: ['Penuh'], pip: ['Utama', 'Kecil'], split: ['Pertama', 'Kedua'], grid: ['1', '2', '3', '4'].map(n => 'Kotak ' + n) };
-const VIDEO = { screen: 'Layar', camera: 'Kamera' }, AUDIO = { mic: 'Mikrofon', internal: 'Suara internal' };
-const label = s => s.id ? 'Perangkat ' + s.id : 'Server';
+const VIDEO = { screen: 'Layar', camera: 'Kamera', file: 'Dari galeri' }, AUDIO = { mic: 'Mikrofon', internal: 'Suara internal', file: 'Dari file' };
+const label = s => s.id === 200 ? 'Galeri' : s.id ? 'Perangkat ' + s.id : 'Server';
+/** Yang sedang diedit: persiapan bila mode siapkan-dulu, selain itu langsung tayangan. */
+const edit = () => st.staged ? st.next : st;
 let pin = (location.hash.match(/pin=(\d+)/) || [])[1] || '', sel = 0, st = null, tried = !!pin;
-let player = null;
-const cards = new Map(), chans = new Map();
+let player = null, preview = null;
+const cams = new Map(), cards = new Map(), chans = new Map();
 
 const link = new Link('control', () => pin, {
   ready() {
     $('gate').hidden = true; $('app').hidden = false; $('lost').hidden = true;
-    if (!player) { player = new Player($('pgm')); player.onframe = thumb; }
+    if (!player) { player = new Player($('pgm')); player.onframe = thumb; preview = new Player($('next'), player); }
   },
-  json(m) { if (m.levels) levels(m.levels); else { st = m; render(); } },
+  json(m) { if (m.levels) { levels(m.levels); rates(m); } else { st = m; render(); } },
   binary(b) { if (player) player.push(b); },
   denied(why) {
     $('app').hidden = true; $('gate').hidden = false; $('lost').hidden = true;
@@ -113,10 +154,137 @@ $('trans').onchange = e => link.send('trans ' + e.target.value);
 $('codec').onchange = e => link.send('codec ' + e.target.value);
 $('rec').onclick = () => link.send('rec ' + (st.rec ? 0 : 1) + ' ' + $('shape').value);
 let recFrom = 0;
-setInterval(() => { if (recFrom) recText(); }, 500);
+setInterval(() => { if (recFrom) recText(); if (liveFrom) liveText(); }, 500);
 function recText() {
-  const s = Math.floor((performance.now() - recFrom) / 1000), p = n => String(n).padStart(2, '0');
-  $('rec').textContent = 'Berhenti merekam ' + (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
+  $('rec').textContent = 'Berhenti merekam ' + time((performance.now() - recFrom) / 1000);
+}
+function time(x) {
+  const s = Math.floor(x), p = n => String(n).padStart(2, '0');
+  return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
+}
+
+// ---- siapkan dulu ----
+$('staged').onclick = () => link.send('stage ' + (st.staged ? 0 : 1));
+$('take').onclick = () => link.send('take');
+
+// ---- kode QR ----
+let qr = '';
+$('qrv').onclick = () => { qr = qr === 'v' ? '' : 'v'; showQr(); };
+$('qrd').onclick = () => { qr = qr === 'd' ? '' : 'd'; showQr(); };
+function showQr() {
+  const url = st.urls[0];
+  $('qrv').setAttribute('aria-pressed', qr === 'v'); $('qrd').setAttribute('aria-pressed', qr === 'd');
+  $('qr').hidden = !qr || !url;
+  $('qrnote').textContent = !qr ? '' : !url ? 'Sambungkan HP server ke WiFi dulu.'
+    : qr === 'v' ? 'Pindai dengan kamera HP penonton.' : 'Pindai dengan kamera HP perangkat, lalu buka di LiveSwitcher. Kode ini memuat PIN, jangan diperlihatkan ke penonton.';
+  if (qr && url) QR.draw($('qr'), qr === 'v' ? url : url + '/join#pin=' + st.pin);
+}
+
+// ---- siaran internet ----
+let liveFrom = 0;
+const LIVE = { connecting: 'Menyambung… ', on: 'Hentikan siaran ', retry: 'Menyambung ulang… ' };
+function liveText() { $('live').textContent = LIVE[st.live] + (st.live === 'on' ? time((performance.now() - liveFrom) / 1000) : '(ketuk untuk berhenti)'); }
+$('svc').onchange = e => { if (e.target.value) { $('liveurl').value = e.target.value; link.send('liveurl ' + encodeURIComponent(e.target.value)); } };
+$('liveurl').onchange = () => link.send('liveurl ' + encodeURIComponent($('liveurl').value.trim()));
+const saveKey = () => { const k = $('livekey').value.trim(); if (k) { link.send('livekey ' + encodeURIComponent(k)); $('livekey').value = ''; } };
+$('livekey').onchange = saveKey;
+$('live').onclick = () => {
+  if (st.live === 'off') { link.send('liveurl ' + encodeURIComponent($('liveurl').value.trim())); saveKey(); link.send('live 1 ' + $('shape').value); }
+  else link.send('live 0');
+};
+
+// ---- galeri ----
+$('addfile').onclick = () => $('mfile').click();
+$('mfile').onchange = async () => {
+  let f = $('mfile').files[0];
+  $('mfile').value = '';
+  if (!f) return;
+  let name = f.name;
+  $('medianote').textContent = '';
+  if (f.type.startsWith('image/')) try {
+    const i = new Image(), url = URL.createObjectURL(f);
+    i.src = url;
+    await i.decode();
+    const k = Math.min(1, 1920 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k));
+    c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
+    f = await new Promise(r => c.toBlob(r, 'image/jpeg', .85));
+    name = name.replace(/\.[^.]*$/, '') + '.jpg';
+    URL.revokeObjectURL(url);
+  } catch (e) { $('medianote').textContent = 'Gambar ini tidak bisa dibuka. Coba file PNG atau JPG.'; return; }
+  const x = new XMLHttpRequest(), end = t => { $('up').hidden = true; $('addfile').disabled = false; $('medianote').textContent = t; };
+  x.open('POST', '/media');
+  x.setRequestHeader('X-Pin', pin);
+  x.setRequestHeader('X-Name', encodeURIComponent(name.slice(-60)));
+  x.upload.onprogress = e => { $('up').value = e.loaded / e.total; };
+  x.onload = () => end(x.status === 200 ? '' : x.responseText || 'File gagal dikirim.');
+  x.onerror = () => end('File gagal dikirim. Coba lagi.');
+  $('up').value = 0; $('up').hidden = false; $('addfile').disabled = true;
+  x.send(f);
+};
+$('loop').onclick = () => link.send('media loop ' + (st.mediaLoop ? 0 : 1));
+let paused = false;
+$('pause').onclick = () => link.send(paused ? 'media resume' : 'media pause');
+function renderFiles() {
+  const key = JSON.stringify([st.files, st.mediaFile]);
+  if (key === $('files').dataset.key) return;
+  $('files').dataset.key = key;
+  $('files').replaceChildren(...st.files.map(f => {
+    const row = el('div', 'file'), id = encodeURIComponent(f.id), on = f.id === st.mediaFile;
+    const play = el('button', '', on ? 'Ulang' : 'Putar'), del = el('button', '', 'Hapus');
+    play.setAttribute('aria-label', 'Putar ' + f.name); del.setAttribute('aria-label', 'Hapus ' + f.name);
+    play.onclick = () => link.send('media play ' + id);
+    del.onclick = () => { if (confirm('Hapus ' + f.name + ' dari HP server?')) link.send('media del ' + id); };
+    row.append(el('span', '', f.name), play, del);
+    return row;
+  }));
+}
+
+// ---- kamera ----
+function makeCam(id) {
+  const root = el('div', 'cam'), head = el('div', 'row'), name = el('b'), flip = el('button', '', 'Ganti depan/belakang'), torch = el('button', '', 'Senter'), zoom = el('input');
+  torch.setAttribute('role', 'switch');
+  zoom.type = 'range'; zoom.min = 100; zoom.step = 5;
+  head.append(name, flip, torch); root.append(head, zoom);
+  const c = { root, name, flip, torch, zoom, state: [] };
+  flip.onclick = () => link.send('cam ' + id + ' facing ' + (c.state[0] === 'back' ? 'front' : 'back'));
+  torch.onclick = () => link.send('cam ' + id + ' torch ' + (c.state[4] === '1' ? 0 : 1));
+  zoom.oninput = () => link.send('cam ' + id + ' zoom ' + zoom.value);
+  return c;
+}
+function renderCams() {
+  const list = st.sources.filter(s => s.cam !== '-');
+  sync(cams, list, $('cams'), makeCam);
+  $('nocam').hidden = list.length > 0;
+  for (const s of list) {
+    const c = cams.get(s.id), v = c.state = s.cam.split(' ');
+    c.name.textContent = label(s) + ', ' + (v[0] === 'back' ? 'belakang' : 'depan');
+    c.zoom.max = v[2]; c.zoom.disabled = +v[2] <= 100;
+    if (document.activeElement !== c.zoom) c.zoom.value = v[1];
+    c.zoom.setAttribute('aria-label', 'Zoom ' + label(s));
+    c.torch.hidden = v[3] !== '1'; c.torch.setAttribute('aria-checked', v[4] === '1');
+  }
+}
+
+// ---- skor dan teks berjalan ----
+for (const [t, k] of [['teama', 'a'], ['teamb', 'b']]) $(t).onchange = () => link.send('team ' + k + ' ' + encodeURIComponent($(t).value.trim()));
+for (const [b, m] of [['am', 'a -1'], ['ap', 'a 1'], ['bm', 'b -1'], ['bp', 'b 1']]) $(b).onclick = () => link.send('point ' + m);
+$('scoreon').onclick = () => link.send('scoreon ' + (st.scoreOn ? 0 : 1));
+$('score0').onclick = () => link.send('scorereset');
+$('clock').onclick = () => link.send('clock ' + (st.clockRun ? 'stop' : 'start'));
+$('clock0').onclick = () => link.send('clock reset');
+const sendTicker = () => link.send('ticker ' + encodeURIComponent($('ticker').value.trim()));
+$('ticker').onchange = sendTicker;
+$('tickeron').onclick = () => { sendTicker(); link.send('tickeron ' + (st.tickerOn ? 0 : 1)); };
+
+/** Baterai, suhu, dan sinyal; hanya yang perlu perhatian diberi warna. */
+function health(s) {
+  if (!s.info) return ['', false];
+  const [bat, chg, temp, rssi] = s.info.split(' ').map(Number), out = [];
+  if (bat >= 0) out.push('Baterai ' + bat + '%' + (chg ? ' (dicas)' : ''));
+  if (temp > 0) out.push(Math.round(temp / 10) + '°C');
+  if (rssi < 0) out.push('WiFi ' + (rssi > -60 ? 'kuat' : rssi > -72 ? 'sedang' : 'lemah'));
+  return [out.join(', '), (bat >= 0 && bat <= 20 && !chg) || temp >= 430 || (rssi < 0 && rssi <= -72)];
 }
 const sendText = () => link.send('text ' + encodeURIComponent($('text').value.trim()));
 let textTimer;
@@ -159,6 +327,17 @@ function thumb(id) {
   x.fillStyle = '#000'; x.fillRect(0, 0, c.cv.width, c.cv.height);
   if (f) Player.fit(x, f, 0, 0, c.cv.width, c.cv.height);
 }
+function rates(m) {
+  for (const [id, c] of cards) {
+    const n = m.net[id];
+    c.net.textContent = n && n[1] ? n[0] + ' fps, ' + (n[1] / 1000).toFixed(1).replace('.', ',') + ' Mbps' : '';
+  }
+  const [at, length, p] = m.media;
+  paused = !!p;
+  $('pause').textContent = p ? 'Lanjutkan' : 'Jeda';
+  $('pause').hidden = !length;
+  $('pos').textContent = length ? time(at) + ' / ' + time(length) : 'Selesai diputar';
+}
 function levels(l) {
   for (const [id, c] of chans) c.vu.style.transform = 'scaleX(' + Math.min(1, (l[id] || 0) / 100) + ')';
 }
@@ -175,12 +354,13 @@ function sync(map, list, box, make) {
 function makeCard(id) {
   const root = el('div', 'card'), pick = el('button', 'pick'), cv = el('canvas'), meta = el('div', 'meta');
   cv.width = 320; cv.height = 180;
-  const name = el('b'), sub = el('span', 'dim'), tag = el('span', 'tag'), kick = el('button', 'kick', 'Keluarkan');
-  meta.append(name, sub, tag); pick.append(cv, meta); root.append(pick);
+  const name = el('b'), sub = el('span', 'dim'), tag = el('span', 'tag'), info = el('span', 'dim'), net = el('span', 'dim'), kick = el('button', 'kick', 'Keluarkan');
+  info.style.whiteSpace = 'normal';
+  meta.append(name, sub, tag, info, net); pick.append(cv, meta); root.append(pick);
   if (id) root.append(kick);
-  pick.onclick = () => link.send('slot ' + sel + ' ' + (st.slots[sel] === id ? -1 : id));
+  pick.onclick = () => link.send('slot ' + sel + ' ' + (edit().slots[sel] === id ? -1 : id));
   kick.onclick = () => link.send('kick ' + id);
-  return { root, pick, cv, name, sub, tag };
+  return { root, pick, cv, name, sub, tag, info, net, kick };
 }
 function makeChan(id) {
   const root = el('div', 'ch'), left = el('div'), name = el('div'), note = el('div', 'dim'), bar = el('div', 'vu'), vu = el('i');
@@ -195,32 +375,39 @@ function makeChan(id) {
 }
 function render() {
   player.setState(st);
-  const names = SLOT[st.layout];
+  $('stage').hidden = !st.staged;
+  if (st.staged) preview.setState({ ...st, ...st.next, trans: 'cut' });
+  const now = edit(), names = SLOT[now.layout];
   sel = Math.min(sel, names.length - 1);
   $('pgm').classList.toggle('air', st.slots.some(i => i >= 0));
-  for (const k in layoutBtn) layoutBtn[k].setAttribute('aria-pressed', st.layout === k);
+  for (const k in layoutBtn) layoutBtn[k].setAttribute('aria-pressed', now.layout === k);
+  $('staged').setAttribute('aria-checked', st.staged);
 
   const box = $('slots'), focus = [...box.children].indexOf(document.activeElement);
   box.replaceChildren(...(names.length > 1 ? names : []).map((n, i) => {
-    const s = st.sources.find(x => x.id === st.slots[i]);
+    const s = st.sources.find(x => x.id === now.slots[i]);
     const b = el('button', '', n + ': ' + (s ? label(s) : 'kosong'));
     b.setAttribute('aria-pressed', i === sel);
     b.onclick = () => { sel = i; render(); };
     return b;
   }));
   if (focus >= 0 && box.children[focus]) box.children[focus].focus();
-  $('hint').textContent = names.length > 1 ? 'Ketuk sumber untuk mengisi ' + names[sel] : 'Ketuk sumber untuk menayangkan';
+  $('hint').textContent = names.length > 1 ? 'Ketuk sumber untuk mengisi ' + names[sel] : st.staged ? 'Ketuk sumber untuk menyiapkan' : 'Ketuk sumber untuk menayangkan';
 
   sync(cards, st.sources, $('cards'), makeCard);
   for (const s of st.sources) {
     const c = cards.get(s.id), i = st.slots.indexOf(s.id);
     c.name.textContent = label(s);
     c.sub.textContent = s.name;
-    c.tag.textContent = !s.online ? 'Terputus' : i >= 0 ? 'Tayang' + (names.length > 1 ? ' di ' + names[i] : '') : '';
+    c.tag.textContent = !s.online ? 'Terputus' : i >= 0 ? 'Tayang' + (SLOT[st.layout].length > 1 ? ' di ' + SLOT[st.layout][i] : '')
+      : st.staged && now.slots.includes(s.id) ? 'Disiapkan' : '';
     if (!c.tag.textContent) { c.tag.textContent = VIDEO[s.video] || (s.audio !== 'none' ? 'Hanya suara' : 'Belum mengirim gambar'); c.tag.style.color = 'var(--dim)'; } else c.tag.style.color = '';
     c.root.classList.toggle('air', i >= 0);
     c.root.classList.toggle('off', !s.online);
-    c.pick.setAttribute('aria-pressed', i >= 0);
+    c.pick.setAttribute('aria-pressed', now.slots.includes(s.id));
+    const [h, bad] = health(s);
+    c.info.textContent = h; c.info.className = bad ? 'warn' : 'dim';
+    c.kick.textContent = s.id === 200 ? 'Tutup' : 'Keluarkan';
     if (s.video === 'none') thumb(s.id);
   }
   const heard = st.sources.filter(s => s.audio !== 'none' || s.on);
@@ -244,11 +431,11 @@ function render() {
   $('quality').value = st.quality; $('trans').value = st.trans;
   recFrom = st.rec ? performance.now() - st.rec : 0;
   $('rec').setAttribute('aria-pressed', !!st.rec);
-  $('shape').hidden = !!st.rec;
+  $('shape').disabled = !!st.rec || st.live !== 'off';
   if (st.rec) recText(); else $('rec').textContent = 'Rekam';
   $('recnote').textContent = st.recNote;
   $('codec').value = st.codec;
-  $('codecnote').textContent = st.codec !== 'h264' ? '' : st.rec ? 'Selama merekam, video sementara memakai JPEG.'
+  $('codecnote').textContent = st.codec !== 'h264' ? '' : st.rec || st.live !== 'off' ? 'Selama merekam atau siaran ke internet, video sementara memakai JPEG.'
     : st.noH264 ? 'Ada penonton yang browsernya tidak mendukung H.264, jadi video memakai JPEG.' : '';
   if (document.activeElement !== $('text')) $('text').value = st.text;
   $('textpos').value = st.textPos; $('logopos').value = st.logoPos;
@@ -256,6 +443,22 @@ function render() {
   $('logoon').setAttribute('aria-checked', st.logoOn); $('logoon').textContent = st.logoOn ? 'Logo tampil' : 'Tampilkan logo';
   $('logoon').hidden = $('logopos').hidden = !st.logo;
   $('pick').textContent = st.logo ? 'Ganti logo' : 'Pilih logo';
+  liveFrom = st.liveFor ? performance.now() - st.liveFor : 0;
+  $('live').setAttribute('aria-pressed', st.live !== 'off');
+  if (st.live === 'off') $('live').textContent = 'Mulai siaran'; else liveText();
+  $('livenote').textContent = st.liveNote;
+  $('liveurl').disabled = $('livekey').disabled = $('svc').disabled = st.live !== 'off';
+  if (document.activeElement !== $('liveurl')) $('liveurl').value = st.liveUrl;
+  $('svc').value = [...$('svc').options].some(o => o.value === st.liveUrl) ? st.liveUrl : '';
+  $('livekey').placeholder = st.liveKey ? 'Kunci tersimpan. Isi untuk mengganti' : 'Kunci siaran (stream key)';
+  $('loop').setAttribute('aria-checked', st.mediaLoop);
+  $('playing').hidden = !st.mediaFile || /\.jpg$/i.test(st.mediaFile);
+  renderFiles(); renderCams(); if (qr) showQr();
+  for (const [i, k] of [['teama', 'teamA'], ['teamb', 'teamB'], ['ticker', 'ticker']]) if (document.activeElement !== $(i)) $(i).value = st[k];
+  $('pa').textContent = st.pointA; $('pb').textContent = st.pointB;
+  $('scoreon').setAttribute('aria-checked', st.scoreOn); $('scoreon').textContent = st.scoreOn ? 'Skor tampil' : 'Tampilkan skor';
+  $('clock').textContent = st.clockRun ? 'Hentikan waktu' : 'Mulai waktu';
+  $('tickeron').setAttribute('aria-checked', st.tickerOn); $('tickeron').textContent = st.tickerOn ? 'Teks berjalan tampil' : 'Tampilkan teks berjalan';
   $('lock').setAttribute('aria-checked', st.lock);
   $('lock').textContent = st.lock ? 'Penonton wajib PIN' : 'Penonton tanpa PIN';
 }

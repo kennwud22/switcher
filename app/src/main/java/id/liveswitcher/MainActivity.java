@@ -67,6 +67,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        joinFrom(getIntent());
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
@@ -74,6 +75,26 @@ public final class MainActivity extends Activity {
         setContentView(root);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 0);
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        joinFrom(i);
+        if (connectForm && shown.equals("connect")) shown = ""; // isi ulang formulir dengan data baru
+    }
+
+    /** Tautan dari kode QR hanya mengisi formulir; menyambung tetap lewat tombol. */
+    private void joinFrom(Intent i) {
+        Uri u = i == null || !Intent.ACTION_VIEW.equals(i.getAction()) ? null : i.getData();
+        if (u == null || StreamService.get() != null) return;
+        String host = u.getQueryParameter("host"), port = u.getQueryParameter("port"), pin = u.getQueryParameter("pin");
+        i.setAction(null);
+        if (host == null || port == null || !host.matches("\\d{1,3}(\\.\\d{1,3}){3}") || !port.matches("\\d{2,5}")) return;
+        SharedPreferences.Editor e = getSharedPreferences("app", MODE_PRIVATE).edit().putString("host", host + ":" + port);
+        if (pin != null && pin.matches("\\d{6}")) e.putString("joinPin", pin);
+        e.apply();
+        StreamService.error = "";
+        connectForm = true;
     }
 
     @Override protected void onStart() { super.onStart(); visible = true; tick(); }

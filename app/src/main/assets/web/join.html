@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gabung sebagai perangkat</title>
+<style>
+body{margin:0;background:#15171a;color:#eceff1;font:16px/1.5 system-ui,sans-serif}
+main{max-width:380px;margin:auto;padding:40px 20px;display:grid;gap:14px}
+h1{font-size:24px;margin:0}p{margin:0;color:#a8b0b8}
+a{display:block;text-align:center;background:#f2b134;color:#1a1300;font-weight:600;text-decoration:none;border-radius:8px;padding:14px}
+a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+dl{margin:8px 0 0;background:#1f2327;border-radius:8px;padding:14px;display:grid;gap:2px}
+dt{color:#a8b0b8;font-size:14px}dd{margin:0 0 8px;font:600 20px ui-monospace,monospace;overflow-wrap:anywhere}
+</style></head><body><main>
+<h1>Gabung sebagai perangkat</h1>
+<p>HP ini akan bisa mengirim layar, kamera, atau suaranya ke server.</p>
+<a id="go" href="#">Buka di LiveSwitcher</a>
+<p>Kalau tombolnya tidak membuka aplikasi, pasang LiveSwitcher dulu, pilih Perangkat, lalu isi:</p>
+<dl><dt>Alamat server</dt><dd id="addr"></dd><dt>PIN</dt><dd id="pin"></dd></dl>
+</main><script>
+const pin = (location.hash.match(/pin=(\d{6})/) || [])[1] || '';
+document.getElementById('addr').textContent = location.host;
+document.getElementById('pin').textContent = pin || 'Lihat di HP server';
+document.getElementById('go').href = 'intent://join?host=' + location.hostname + '&port=' + (location.port || 80) + '&pin=' + pin
+  + '#Intent;scheme=liveswitcher;package=id.liveswitcher;end';
+</script></body></html>

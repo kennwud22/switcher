@@ -146,11 +146,21 @@ public final class HttpServer {
             c.run(hub);
             return;
         }
+        if (path.equals("/media") && req[0].equals("POST")) {
+            String origin = h.get("origin");
+            if (origin != null && !origin.equals("http://" + host)) { reply(s, "403 Forbidden", "text/plain", new byte[0]); return; }
+            s.setSoTimeout(30000);
+            String error = hub.upload(s.getInetAddress().getHostAddress(), h.get("x-pin"), h.get("x-name"), h.get("content-length"), in);
+            reply(s, error.isEmpty() ? "200 OK" : "400 Bad Request", "text/plain; charset=utf-8", error.getBytes(StandardCharsets.UTF_8));
+            return;
+        }
         if (!req[0].equals("GET")) { reply(s, "405 Method Not Allowed", "text/plain", new byte[0]); return; }
         String file;
         switch (path) {
             case "/": file = "viewer.html"; break;
             case "/control": file = "control.html"; break;
+            case "/join": file = "join.html"; break;
+            case "/qr.js": file = "qr.js"; break;
             case "/player.js": file = "player.js"; break;
             case "/logo": {
                 byte[] logo = hub.logo();
