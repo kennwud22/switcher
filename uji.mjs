@@ -34,23 +34,10 @@ const oc=c.onmessage;c.onmessage=e=>{if(typeof e.data==='string'&&e.data.startsW
 const id=n=>encodeURIComponent(st.files.find(f=>f.name===n).id);
 const zc=()=>{const x=new Int16Array(Buffer.concat(audio).buffer.slice(0));const b=Buffer.concat(audio);let z=0,p=0,n=b.length/2;for(let i=1;i<n;i++){const a=b.readInt16LE(i*2-2),q=b.readInt16LE(i*2);if(a<0&&q>=0)z++;p=Math.max(p,Math.abs(q));}return {detik:+(n/44100).toFixed(1),hz:Math.round(z/(n/44100)),puncak:p};};
 c.send('media play '+id('Uji video.mp4'));await zz(2500);c.send('slot 0 200');reset();audio=[];await zz(5000);log('galeri jpeg',n,zc(),med.media,st.sources.find(s=>s.id===200));if(lastJ)fs.writeFileSync('hasil/galeri.jpg',lastJ.subarray(4));
-c.send('media pause');await zz(800);reset();audio=[];await zz(1500);log('jeda',n,med.media);c.send('codec h264');c.send('media resume');await zz(1500);reset();await zz(4500);dump('galeri-h264');log(med.media,n);await zz(4000);log('akhir',med.media);
-c.send('media loop 1');c.send('media play '+id('Uji video.mp4'));await zz(15500);log('ulang',med.media);
-// siaran + rekam bersamaan
-const srv=spawn('ffmpeg',['-v','error','-y','-listen','1','-i','rtmp://0.0.0.0:1935/live/kunci','-c','copy','/tmp/m/live.flv'],{stdio:'inherit'});await zz(1500);
-c.send('liveurl '+encodeURIComponent('rtmp://10.0.2.2:1935/live'));c.send('livekey kunci');c.send('scoreon 1');c.send('point a 3');c.send('clock start');c.send('ticker '+encodeURIComponent('Selamat datang di turnamen antar RT'));c.send('tickeron 1');c.send('text '+encodeURIComponent('Babak final'));c.send('texton 1');
-c.send('live 1 landscape');await zz(4000);log('siaran',st.live,st.liveNote,'kunci bocor',JSON.stringify(st).includes('"kunci"'));shot('siaran');c.send('rec 1 landscape');await zz(6000);log('rec',st.rec>0);c.send('rec 0');await zz(3500);log(st.recNote);await zz(3000);log('masih siaran',st.live);
-c.send('live 0');await zz(3500);log('stop',st.live,'jpeg/h264',n);srv.kill('SIGINT');await zz(1500);
-log('flv',sh('ffprobe -v error -count_packets -show_entries stream=codec_name,width,height,nb_read_packets:format=duration -of csv=p=0 /tmp/m/live.flv').trim());log(sh('ffmpeg -v error -y -sseof -2 -i /tmp/m/live.flv -frames:v 1 hasil/siaran.jpg'));log(sh('ffmpeg -v error -i /tmp/m/live.flv -f null - 2>&1').slice(0,500));
-const f=adb('shell ls /sdcard/Movies/LiveSwitcher').trim().split(/\s+/).at(-1);adb(`pull /sdcard/Movies/LiveSwitcher/${f} /tmp/m/r.mp4`);log('mp4',sh('ffprobe -v error -show_entries stream=codec_name,nb_frames,duration -of csv=p=0 /tmp/m/r.mp4').trim(),sh('ffmpeg -v error -i /tmp/m/r.mp4 -f null - 2>&1').slice(0,300));log(sh('ffmpeg -v error -y -ss 2 -i /tmp/m/r.mp4 -frames:v 1 hasil/rekam.jpg'));
-// siaran ke server mati lalu hidup
-c.send('live 1 landscape');await zz(5000);log('server mati',st.live,st.liveNote);c.send('live 0');await zz(2000);
-c.send('media play '+id('hijau.jpg'));await zz(1500);reset();c.send('codec jpeg');await zz(500);c.send('layout split');await zz(500);log('gambar',st.sources.find(s=>s.id===200).video,n);c.send('kick 200');await zz(500);log('tutup',st.sources.map(s=>s.id),st.slots);c.send('layout full');
-// kamera
-await tap('Bagikan dari HP ini');await tap('Kamera belakang',3000);await tap('SELESAI');c.send('slot 0 0');await zz(1500);log('cam',st.sources[0].cam,'info',st.sources[0].info);if(lastJ)fs.writeFileSync('hasil/cam1.jpg',lastJ.subarray(4));
-c.send('cam 0 zoom 300');await zz(2000);log(st.sources[0].cam);if(lastJ)fs.writeFileSync('hasil/cam-zoom.jpg',lastJ.subarray(4));c.send('cam 0 torch 1');await zz(800);log(st.sources[0].cam);
-await home();c.send('cam 0 facing front');await zz(4000);reset();await zz(2000);log('depan dari latar',st.sources[0].cam,n);if(lastJ)fs.writeFileSync('hasil/cam-depan.jpg',lastJ.subarray(4));
-c.send('codec h264');await zz(2000);reset();await zz(5000);dump('cam-h264');await app();shot('panel');
-over=true;await tap('Hentikan');await tap('HENTIKAN',6000);
+
+for(let k=0;k<3;k++){audio=[];await zz(3000);log('suara',zc(),med.media);if(med.media[1]===0)break;}
+c.send('media loop 1');c.send('media play '+id('Uji video.mp4'));await zz(1000);
+for(const [nm,u] of [['youtube','rtmps://a.rtmps.youtube.com/live2'],['facebook','rtmps://live-api-s.facebook.com:443/rtmp'],['mati','rtmp://10.0.2.2:1999/live'],['salah','rtmp://tidak-ada.invalid/live']]){c.send('liveurl '+encodeURIComponent(u));c.send('livekey uji-kunci-palsu');await zz(300);c.send('live 1 landscape');const h=[];for(let k=0;k<20;k++){await zz(500);const x=st.live+': '+st.liveNote;if(h.at(-1)!==x)h.push(x);}log(nm,h);c.send('live 0');await zz(3500);}
+over=true;
 await home();adb(`shell "am start -a android.intent.action.VIEW -d 'liveswitcher://join?host=10.0.2.2&port=18080&pin=123456' id.liveswitcher"`);await zz(5000);shot('gabung');
 fs.writeFileSync('hasil/logcat.txt',adb('logcat -d -v brief').split('\n').filter(l=>/UJIREC|liveswitcher|AndroidRuntime|FATAL|MediaMuxer|MPEG4Writer|chromium/i.test(l)).slice(-3000).join('\n'));log('crash',adb('logcat -d -b crash').slice(0,4000));process.exit(0);
