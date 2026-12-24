@@ -27,7 +27,7 @@ final class FilePlayer {
         void failed(String why);
     }
 
-    private static final long AHEAD_US = 40000, WAIT_US = 10000;
+    private static final long AHEAD_US = 160000, WAIT_US = 10000;
 
     private final File file;
     private final Sink sink;

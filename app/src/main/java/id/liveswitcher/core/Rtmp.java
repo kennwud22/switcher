@@ -83,7 +83,7 @@ final class Rtmp {
             try {
                 while (true) reply(readMessage());
             } catch (IOException e) {
-                close(e.getMessage() == null ? "Server menutup sambungan." : e.getMessage());
+                close(e instanceof Rejected ? e.getMessage() : "Server siaran memutus sambungan. Cek kunci siaran dan internet.");
             }
         }, "rtmp-read");
         r.setDaemon(true);
