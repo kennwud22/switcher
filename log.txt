@@ -1,0 +1,109 @@
+== rtmps://a.rtmps.youtube.com/live2
+-> connect
+<- jenis 5 4
+<- jenis 6 5
+<- jenis 20 240
+   [_result, 1.0, {fmsVer=FMS/3,5,3,824, capabilities=127.0, mode=1.0}, {level=status, code=NetConnection.Connect.Success, description=Connection succeeded., objectEncoding=0.0, data={version=3,5,3,824}}]
+-> releaseStream
+-> FCPublish
+-> createStream
+<- jenis 20 21
+   [onBWDone, 0.0, null]
+<- jenis 20 29
+   [_result, 4.0, null, 1.0]
+-> publish
+GAGAL java.io.EOFException
+== rtmp://a.rtmp.youtube.com/live2
+-> connect
+<- jenis 5 4
+<- jenis 6 5
+<- jenis 20 240
+   [_result, 1.0, {fmsVer=FMS/3,5,3,824, capabilities=127.0, mode=1.0}, {level=status, code=NetConnection.Connect.Success, description=Connection succeeded., objectEncoding=0.0, data={version=3,5,3,824}}]
+-> releaseStream
+-> FCPublish
+-> createStream
+<- jenis 20 21
+   [onBWDone, 0.0, null]
+<- jenis 20 29
+   [_result, 4.0, null, 1.0]
+-> publish
+GAGAL java.io.EOFException
+== rtmps://live-api-s.facebook.com:443/rtmp
+-> connect
+<- jenis 5 4
+<- jenis 6 5
+<- jenis 1 4
+<- jenis 20 239
+   [_result, 1.0, {fmsVer=FMS/3,5,3,888, capabilities=127.0, mode=1.0}, {level=status, code=NetConnection.Connect.Success, description=Connection succeeded, objectEncoding=0.0, data={version=3,5,3,888}}]
+-> releaseStream
+-> FCPublish
+-> createStream
+<- jenis 20 21
+   [_result, 2.0, null, null]
+<- jenis 20 21
+   [_result, 3.0, null, null]
+<- jenis 20 29
+   [_result, 4.0, null, 1.0]
+-> publish
+GAGAL java.io.EOFException
+== ffmpeg rtmps://a.rtmps.youtube.com:443/live2
+  configuration: --prefix=/usr --extra-version=3ubuntu2 --toolchain=hardened --libdir=/usr/lib/x86_64-linux-gnu --incdir=/usr/include/x86_64-linux-gnu --arch=amd64 --enable-gpl --disable-stripping --disable-pocketsphinx --disable-libcaca --disable-libmfx --disable-omx --enable-gnutls --enable-libaom --enable-libass --enable-libbs2b --enable-libcdio --enable-libcodec2 --enable-libdav1d --enable-libflite --enable-libfontconfig --enable-libfreetype --enable-libfribidi --enable-libglslang --enable-libgme --enable-libgsm --enable-libharfbuzz --enable-libmp3lame --enable-libmysofa --enable-libopenjpeg --enable-libopenmpt --enable-libopus --enable-librubberband --enable-libshine --enable-libsnappy --enable-libsoxr --enable-libspeex --enable-libtheora --enable-libtwolame --enable-libvidstab --enable-libvorbis --enable-libvpx --enable-libwebp --enable-libx265 --enable-libxml2 --enable-libxvid --enable-libzimg --enable-openal --enable-opencl --enable-opengl --disable-sndio --enable-libvpl --enable-libdc1394 --enable-libdrm --enable-libiec61883 --enable-chromaprint --enable-frei0r --enable-ladspa --enable-libbluray --enable-libdvdnav --enable-libdvdread --enable-libjack --enable-libjxl --enable-libpulse --enable-librabbitmq --enable-librist --enable-libsrt --enable-libssh --enable-libsvtav1 --enable-libx264 --enable-libzmq --enable-libzvbi --enable-lv2 --enable-sdl2 --enable-libplacebo --enable-librav1e --enable-librsvg --enable-shared
+Reading option 'rtmps://a.rtmps.youtube.com:443/live2/uji-kunci-palsu' ... matched as output url.
+Parsing a group of options: output url rtmps://a.rtmps.youtube.com:443/live2/uji-kunci-palsu.
+[rtmps @ 0x56032e7fd180] No default whitelist set
+[tls @ 0x56032e7fd240] No default whitelist set
+[rtmps @ 0x56032e7fd180] Handshaking...
+[rtmps @ 0x56032e7fd180] Type answer 3
+[rtmps @ 0x56032e7fd180] Server version 4.0.0.1
+[rtmps @ 0x56032e7fd180] Proto = rtmps, path = /live2/uji-kunci-palsu, app = live2, fname = uji-kunci-palsu
+[rtmps @ 0x56032e7fd180] Window acknowledgement size = 2500000
+[rtmps @ 0x56032e7fd180] Max sent, unacked = 59768832
+[rtmps @ 0x56032e7fd180] Releasing stream...
+[rtmps @ 0x56032e7fd180] FCPublish stream...
+[rtmps @ 0x56032e7fd180] Creating stream...
+[rtmps @ 0x56032e7fd180] Sending publish command for 'uji-kunci-palsu'
+[tls @ 0x56032e7fd240] Error in the pull function.
+[tls @ 0x56032e7fd240] IO error: End of file
+[out#0/flv @ 0x56032e7f9080] Error opening output rtmps://a.rtmps.youtube.com:443/live2/uji-kunci-palsu: Input/output error
+Error opening output file rtmps://a.rtmps.youtube.com:443/live2/uji-kunci-palsu.
+Error opening output files: Input/output error
+== ffmpeg rtmp://a.rtmp.youtube.com/live2
+  configuration: --prefix=/usr --extra-version=3ubuntu2 --toolchain=hardened --libdir=/usr/lib/x86_64-linux-gnu --incdir=/usr/include/x86_64-linux-gnu --arch=amd64 --enable-gpl --disable-stripping --disable-pocketsphinx --disable-libcaca --disable-libmfx --disable-omx --enable-gnutls --enable-libaom --enable-libass --enable-libbs2b --enable-libcdio --enable-libcodec2 --enable-libdav1d --enable-libflite --enable-libfontconfig --enable-libfreetype --enable-libfribidi --enable-libglslang --enable-libgme --enable-libgsm --enable-libharfbuzz --enable-libmp3lame --enable-libmysofa --enable-libopenjpeg --enable-libopenmpt --enable-libopus --enable-librubberband --enable-libshine --enable-libsnappy --enable-libsoxr --enable-libspeex --enable-libtheora --enable-libtwolame --enable-libvidstab --enable-libvorbis --enable-libvpx --enable-libwebp --enable-libx265 --enable-libxml2 --enable-libxvid --enable-libzimg --enable-openal --enable-opencl --enable-opengl --disable-sndio --enable-libvpl --enable-libdc1394 --enable-libdrm --enable-libiec61883 --enable-chromaprint --enable-frei0r --enable-ladspa --enable-libbluray --enable-libdvdnav --enable-libdvdread --enable-libjack --enable-libjxl --enable-libpulse --enable-librabbitmq --enable-librist --enable-libsrt --enable-libssh --enable-libsvtav1 --enable-libx264 --enable-libzmq --enable-libzvbi --enable-lv2 --enable-sdl2 --enable-libplacebo --enable-librav1e --enable-librsvg --enable-shared
+Reading option 'rtmp://a.rtmp.youtube.com/live2/uji-kunci-palsu' ... matched as output url.
+Parsing a group of options: output url rtmp://a.rtmp.youtube.com/live2/uji-kunci-palsu.
+[rtmp @ 0x555b7daa1180] No default whitelist set
+[rtmp @ 0x555b7daa1180] Handshaking...
+[rtmp @ 0x555b7daa1180] Type answer 3
+[rtmp @ 0x555b7daa1180] Server version 4.0.0.1
+[rtmp @ 0x555b7daa1180] Proto = rtmp, path = /live2/uji-kunci-palsu, app = live2, fname = uji-kunci-palsu
+[rtmp @ 0x555b7daa1180] Window acknowledgement size = 2500000
+[rtmp @ 0x555b7daa1180] Max sent, unacked = 59768832
+[rtmp @ 0x555b7daa1180] Releasing stream...
+[rtmp @ 0x555b7daa1180] FCPublish stream...
+[rtmp @ 0x555b7daa1180] Creating stream...
+[rtmp @ 0x555b7daa1180] Sending publish command for 'uji-kunci-palsu'
+[out#0/flv @ 0x555b7da9d080] Error opening output rtmp://a.rtmp.youtube.com/live2/uji-kunci-palsu: Input/output error
+Error opening output file rtmp://a.rtmp.youtube.com/live2/uji-kunci-palsu.
+Error opening output files: Input/output error
+== ffmpeg rtmps://live-api-s.facebook.com:443/rtmp
+  configuration: --prefix=/usr --extra-version=3ubuntu2 --toolchain=hardened --libdir=/usr/lib/x86_64-linux-gnu --incdir=/usr/include/x86_64-linux-gnu --arch=amd64 --enable-gpl --disable-stripping --disable-pocketsphinx --disable-libcaca --disable-libmfx --disable-omx --enable-gnutls --enable-libaom --enable-libass --enable-libbs2b --enable-libcdio --enable-libcodec2 --enable-libdav1d --enable-libflite --enable-libfontconfig --enable-libfreetype --enable-libfribidi --enable-libglslang --enable-libgme --enable-libgsm --enable-libharfbuzz --enable-libmp3lame --enable-libmysofa --enable-libopenjpeg --enable-libopenmpt --enable-libopus --enable-librubberband --enable-libshine --enable-libsnappy --enable-libsoxr --enable-libspeex --enable-libtheora --enable-libtwolame --enable-libvidstab --enable-libvorbis --enable-libvpx --enable-libwebp --enable-libx265 --enable-libxml2 --enable-libxvid --enable-libzimg --enable-openal --enable-opencl --enable-opengl --disable-sndio --enable-libvpl --enable-libdc1394 --enable-libdrm --enable-libiec61883 --enable-chromaprint --enable-frei0r --enable-ladspa --enable-libbluray --enable-libdvdnav --enable-libdvdread --enable-libjack --enable-libjxl --enable-libpulse --enable-librabbitmq --enable-librist --enable-libsrt --enable-libssh --enable-libsvtav1 --enable-libx264 --enable-libzmq --enable-libzvbi --enable-lv2 --enable-sdl2 --enable-libplacebo --enable-librav1e --enable-librsvg --enable-shared
+Reading option 'rtmps://live-api-s.facebook.com:443/rtmp/uji-kunci-palsu' ... matched as output url.
+Parsing a group of options: output url rtmps://live-api-s.facebook.com:443/rtmp/uji-kunci-palsu.
+[rtmps @ 0x55e181ed6180] No default whitelist set
+[tls @ 0x55e181ed6280] No default whitelist set
+[rtmps @ 0x55e181ed6180] Handshaking...
+[rtmps @ 0x55e181ed6180] Type answer 3
+[rtmps @ 0x55e181ed6180] Server version 1.0.5.4
+[rtmps @ 0x55e181ed6180] Proto = rtmps, path = /rtmp/uji-kunci-palsu, app = rtmp, fname = uji-kunci-palsu
+[rtmps @ 0x55e181ed6180] Window acknowledgement size = 5000000
+[rtmps @ 0x55e181ed6180] Max sent, unacked = 5000000
+[rtmps @ 0x55e181ed6180] New incoming chunk size = 4096
+[rtmps @ 0x55e181ed6180] Releasing stream...
+[rtmps @ 0x55e181ed6180] FCPublish stream...
+[rtmps @ 0x55e181ed6180] Creating stream...
+[rtmps @ 0x55e181ed6180] Sending publish command for 'uji-kunci-palsu'
+[tls @ 0x55e181ed6280] Error in the pull function.
+[tls @ 0x55e181ed6280] IO error: End of file
+[out#0/flv @ 0x55e181ed2080] Error opening output rtmps://live-api-s.facebook.com:443/rtmp/uji-kunci-palsu: Input/output error
+Error opening output file rtmps://live-api-s.facebook.com:443/rtmp/uji-kunci-palsu.
+Error opening output files: Input/output error
